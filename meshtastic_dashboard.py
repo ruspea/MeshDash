@@ -620,7 +620,11 @@ class PluginManager:
             static_dir = os.path.join(plugin_path, "static")
             static_prefix = manifest.get("static_prefix", f"/static/plugins/{pid}")
             if os.path.exists(static_dir):
-                app.mount(static_prefix, StaticFiles(directory=static_dir), name=f"plugin_static_{pid}")
+                # CSRF-bootstrapped static serving (issue #15): plugin HTML gets
+                # a token-reading fetch wrapper injected, so state-changing
+                # requests work framed, popped-out, or opened directly.
+                from core.plugin_static import register_plugin_static
+                register_plugin_static(app, static_prefix, static_dir, pid)
 
             entry_file = os.path.join(plugin_path, manifest.get("entry_point", "main.py"))
             if os.path.exists(entry_file):

@@ -39,12 +39,15 @@ def _inject_csrf(response, token):
         f'<meta name="csrf-token" content="{token}">'
     )
     html = html.replace(
-        "window._csrfToken = document.querySelector('meta[name=\\\"csrf-token\\\"]')?.content || '';",
+        'window._csrfToken = document.querySelector(\'meta[name="csrf-token"]\')?.content || \'\';',
         f"window._csrfToken = '{token}';"
     )
     r = HTMLResponse(content=html)
     _no_cache(r)
-    r.set_cookie(key="csrf-token", value=token, httponly=True, samesite="strict")
+    # NOT HttpOnly: double-submit cookie pattern requires client-side reads
+    # (plugin iframes + AJAX fallback). The token is not a secret - protection
+    # comes from an attacker being unable to set BOTH cookie and header.
+    r.set_cookie(key="csrf-token", value=token, httponly=False, samesite="strict")
     return r
 
 

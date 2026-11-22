@@ -286,7 +286,21 @@ async def serve_plugin_frame(plugin_id: str, file_path: str, request: Request, u
         f'{iframe_html}\n<main id="content" style="display: none !important;"></main>',
         framed_html, count=1)
     framed_html = re.sub(r'<title>.*?</title>', f'<title>{plugin_name} | MeshDash</title>', framed_html)
-    return HTMLResponse(content=framed_html)
+
+    # CSRF (issue #15): the framed page is index.html-based, so its meta tag is
+    # empty and window._csrfToken would fall back to the cookie. Inject the
+    # real token so the framed page (and the iframe it hosts) get it
+    # deterministically, and refresh the cookie to match.
+    from core.auth import _generate_csrf_token
+    csrf_token = request.cookies.get("csrf-token") or _generate_csrf_token()
+    framed_html = framed_html.replace(
+        '<meta name="csrf-token" content="">',
+        f'<meta name="csrf-token" content="{csrf_token}">'
+    )
+    resp = HTMLResponse(content=framed_html)
+    if not request.cookies.get("csrf-token"):
+        resp.set_cookie(key="csrf-token", value=csrf_token, httponly=False, samesite="strict")
+    return resp
 
 
 @router.post("/api/system/plugins/{plugin_id}/toggle")

@@ -133,7 +133,7 @@ async def login_verify_totp(
     await asyncio.to_thread(g.db_manager.record_login, username)
     token = create_access_token({"sub": username})
     resp = JSONResponse({"success": True, "redirect": "/"})
-    resp.set_cookie("csrf-token", _generate_csrf_token(), path="/", same_site="strict", httponly=True)
+    resp.set_cookie("csrf-token", _generate_csrf_token(), path="/", same_site="strict", httponly=False)  # client-readable: double-submit pattern
     resp.set_cookie("access_token", f"Bearer {token}", httponly=True, samesite="strict")
     return resp
 
@@ -164,7 +164,7 @@ async def login_confirm_totp_setup(preauth_token: str = Form(...), totp_code: st
         "backup_codes": plaintext_codes,
         "message": "MFA enabled successfully. Save these backup codes  they will not be shown again.",
     })
-    resp.set_cookie("csrf-token", _generate_csrf_token(), path="/", same_site="strict", httponly=True)
+    resp.set_cookie("csrf-token", _generate_csrf_token(), path="/", same_site="strict", httponly=False)  # client-readable: double-submit pattern
     resp.set_cookie("access_token", f"Bearer {token}", httponly=True, samesite="strict")
     return resp
 

@@ -904,10 +904,10 @@ function loadPluginFrame(pluginName, url, targetElement) {
                 try {
                     const script = frameDoc.createElement('script');
                     script.textContent = `
-                        window._csrfToken = "${window._csrfToken || ''}";
+                        window._csrfToken = window._csrfToken || "${window._csrfToken || ''}";
                         // Auto-add CSRF header to all state-changing requests
                         (function() {
-                            var _origFetch = window.fetch;
+                            if (window._fetchCsrfWrapped) return; window._fetchCsrfWrapped = true; var _origFetch = window.fetch;
                             window.fetch = function(url, opts) {
                                 opts = opts || {};
                                 var method = (opts.method || 'GET').toUpperCase();

@@ -111,11 +111,16 @@ async def _security_headers(request, call_next):
     response.headers["X-Robots-Tag"] = "noindex, nofollow"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     
-    # Set CSRF cookie if missing — required for verify_csrf on POST/PUT/DELETE
+    # Set CSRF cookie if missing — required for verify_csrf on POST/PUT/DELETE.
+    # Check the RESPONSE headers too: if a route (login, _inject_csrf) already
+    # set a csrf-token cookie on this response, setting a second one here would
+    # clobber it (browsers apply Set-Cookie in order) and desync the token
+    # from the one embedded in the HTML — instant 403s (issue #15).
     csrf_cookie = request.cookies.get("csrf-token", "")
-    if not csrf_cookie:
+    csrf_in_response = "csrf-token=" in response.headers.get("set-cookie", "")
+    if not csrf_cookie and not csrf_in_response:
         from core.auth import _generate_csrf_token
         csrf_val = _generate_csrf_token()
-        response.set_cookie("csrf-token", csrf_val, httponly=True, samesite="strict", path="/")
+        response.set_cookie("csrf-token", csrf_val, httponly=False, samesite="strict", path="/")
     
     return response
