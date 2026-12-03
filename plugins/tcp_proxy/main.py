@@ -566,24 +566,35 @@ async def _write_frame(writer: asyncio.StreamWriter, proto_bytes: bytes,
 
 async def _read_frame(reader: asyncio.StreamReader,
                       cid: str, timeout: float = 120.0) -> Optional[bytes]:
+    # Header scan: START1 (0x94) then START2 (0xC3). Mobile apps sometimes
+    # prepend stray 0x94 bytes before a frame (issue #16), so after START1 we
+    # keep waiting for START2 while skipping further START1s; any other byte
+    # restarts the scan. Stray START2s outside a header are "wake" bytes.
     wake = 0
+    want_start2 = False
     while True:
         b = await asyncio.wait_for(reader.read(1), timeout=timeout)
         if not b:
             return None
-        if b[0] == START2:
+        c = b[0]
+        if want_start2:
+            if c == START2:
+                if wake:
+                    _dbg("INFO", cid, "rx", f"drained {wake} wake bytes")
+                break  # full header received
+            if c == START1:
+                continue  # stray 0x94 — keep waiting for 0xC3
+            _dbg("INFO", cid, "rx",
+                 f"skip byte 0x{c:02x} after START1 — rescan")
+            want_start2 = False
+            continue
+        if c == START2:
             wake += 1
             continue
-        if b[0] == START1:
-            if wake:
-                _dbg("INFO", cid, "rx", f"drained {wake} wake bytes")
-            break
-        _dbg("INFO", cid, "rx", f"skip byte 0x{b[0]:02x}")
-
-    b2 = await asyncio.wait_for(reader.read(1), timeout=5.0)
-    if not b2 or b2[0] != START2:
-        _dbg("WARN", cid, "rx", f"bad START2: {b2[0] if b2 else 'EOF':#04x}")
-        return None
+        if c == START1:
+            want_start2 = True
+            continue
+        _dbg("INFO", cid, "rx", f"skip byte 0x{c:02x}")
 
     lb     = await asyncio.wait_for(reader.readexactly(2), timeout=5.0)
     length = (lb[0] << 8) | lb[1]
