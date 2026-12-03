@@ -50,3 +50,9 @@ Thumbs.db
 *.mdtmp
 *.tmp[0-9]*
 version.tag
+
+# R3.2 plugins: per-install state (secrets, history) never belongs in git or a release
+plugins/mqtt_hub/config.json
+plugins/automations/config.json
+plugins/solar_health/config.json
+plugins/coverage/config.json

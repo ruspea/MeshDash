@@ -696,7 +696,9 @@ class Bridge:
 
 class Hub:
     def __init__(self):
-        self.cfg = load_cfg()
+        # Config (and the broker password generated on first start) is loaded in
+        # init_plugin/apply — never at import, so the password is per install.
+        self.cfg: Dict[str, Any] = json.loads(json.dumps(DEFAULT_CONFIG))
         self.broker: Optional[Broker] = None
         self.bridges: Dict[str, Bridge] = {}
         self.seen = Seen()
@@ -940,6 +942,7 @@ async def _heartbeat():
 def init_plugin(context: Dict[str, Any]) -> None:
     _ctx.clear()
     _ctx.update(context)
+    HUB.cfg = load_cfg()
     loop = context.get("event_loop")
     HUB.loop = loop
     if loop is None:
