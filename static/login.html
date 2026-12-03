@@ -279,7 +279,7 @@ input:focus + .input-icon {
                     </div>
 
                     <div class="form-group">
-                        <label for="password">Passkey</label>
+                        <label for="password">Password</label>
                         <div class="input-wrapper">
                             <input type="password" id="password" name="password" required autocomplete="current-password" placeholder="••••••••">
                             <i class="fas fa-key input-icon"></i>
@@ -289,6 +289,15 @@ input:focus + .input-icon {
                     <button type="submit" class="btn-login" id="submitBtn">
                         Authenticate <i class="fas fa-arrow-right"></i>
                     </button>
+
+                    <div id="alt-signin" style="display:none;margin-top:14px;">
+                        <div style="display:flex;align-items:center;gap:10px;margin:4px 0 12px;color:var(--text-muted,#88a0b8);font-size:11px;letter-spacing:1px;">
+                            <span style="flex:1;height:1px;background:rgba(136,160,184,.25)"></span>OR<span style="flex:1;height:1px;background:rgba(136,160,184,.25)"></span></div>
+                        <button type="button" class="btn-login" id="passkeyBtn" style="display:none;background:transparent;border:1px solid rgba(0,200,245,.45);margin-bottom:8px;">
+                            <i class="fas fa-fingerprint"></i> Sign in with a passkey</button>
+                        <button type="button" class="btn-login" id="ssoBtn" style="display:none;background:transparent;border:1px solid rgba(0,200,245,.45);">
+                            <i class="fas fa-right-to-bracket"></i> <span id="ssoName">Single sign-on</span></button>
+                    </div>
                 </div>
 
                 <!-- Phase 2: TOTP Verification (hidden by default) -->
@@ -375,6 +384,10 @@ input:focus + .input-icon {
         if(userInput) userInput.focus();
 
         const params = new URLSearchParams(window.location.search);
+        window._mdNext = function (fallback) {
+            const n = new URLSearchParams(window.location.search).get('next') || '';
+            return (n.startsWith('/') && !n.startsWith('//') && !n.startsWith('/\\')) ? n : fallback;
+        };
         const notifArea = document.getElementById('notification-area');
         
         function showNotification(type, text) {
@@ -423,7 +436,7 @@ input:focus + .input-icon {
 
                 // If the server returned a redirect (non-MFA), follow it
                 if (res.redirected) {
-                    window.location.href = res.url;
+                    window.location.href = _mdNext(res.url);
                     return;
                 }
 
@@ -486,7 +499,7 @@ input:focus + .input-icon {
             const data = await res.json();
 
             if (data.success) {
-                window.location.href = data.redirect || '/';
+                window.location.href = _mdNext(data.redirect || '/');
             } else {
                 window._showNotification('error', data.error || 'Invalid code.');
                 document.getElementById('totp_code').value = '';
@@ -586,9 +599,53 @@ input:focus + .input-icon {
     }
 
     function finishSetup() {
-        window.location.href = _setupRedirect;
+        window.location.href = _mdNext(_setupRedirect);
     }
 </script>
 
+
+<script>
+/* R3.2 — passkeys and single sign-on on the login page */
+(function () {
+  const b2u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const u2b = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer; };
+  function note(type, text) {
+    const area = document.getElementById('notification-area') || document.getElementById('message-container');
+    if (!area) { alert(text); return; }
+    area.innerHTML = `<div class="message-box message-box-${type === 'error' ? 'error' : 'success'}"><p></p></div>`;
+    area.querySelector('p').textContent = text;
+  }
+  async function passkeyLogin() {
+    try {
+      const uname = (document.getElementById('username') || {}).value || '';
+      const o = await fetch('/api/auth/passkey/login/options', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username: uname.trim()})}).then(r => r.json());
+      const pk = o.publicKey; pk.challenge = u2b(pk.challenge);
+      (pk.allowCredentials || []).forEach(c => c.id = u2b(c.id));
+      const c = await navigator.credentials.get({publicKey: pk});
+      const cred = {id: c.id, rawId: b2u(c.rawId), type: c.type, response: {
+        clientDataJSON: b2u(c.response.clientDataJSON), authenticatorData: b2u(c.response.authenticatorData),
+        signature: b2u(c.response.signature), userHandle: c.response.userHandle ? b2u(c.response.userHandle) : null}};
+      const r = await fetch('/api/auth/passkey/login/verify', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({challengeId: o.challengeId, credential: cred})});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.detail || 'Passkey sign-in failed');
+      window.location.href = (window._mdNext ? window._mdNext(j.redirect || '/') : (j.redirect || '/'));
+    } catch (e) {
+      if (e && e.name === 'NotAllowedError') return;  // the person cancelled
+      note('error', e.message || String(e));
+    }
+  }
+  fetch('/api/auth/methods').then(r => r.json()).then(m => {
+    const alt = document.getElementById('alt-signin'); let any = false;
+    if (m.passkey && window.PublicKeyCredential && window.isSecureContext) {
+      const b = document.getElementById('passkeyBtn'); b.style.display = 'block'; b.onclick = passkeyLogin; any = true;
+    }
+    if (m.sso && m.sso.enabled) {
+      const b = document.getElementById('ssoBtn'); b.style.display = 'block'; document.getElementById('ssoName').textContent = 'Sign in with ' + (m.sso.name || 'single sign-on');
+      b.onclick = () => { window.location.href = '/api/auth/sso/start'; }; any = true;
+    }
+    if (any) alt.style.display = 'block';
+  }).catch(() => {});
+})();
+</script>
 </body>
 </html>

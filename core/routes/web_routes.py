@@ -71,6 +71,19 @@ async def login_post(request: Request, username: str = Form(...), password: str 
         _record_login_failure(username)
         return RedirectResponse("/login?error=Account+suspended.+Contact+your+administrator.", 302)
 
+    # Guest accounts stop working at their expiry time (R3.2)
+    from core.access import user_expired
+    if user_expired(user):
+        return RedirectResponse("/login?error=This+guest+account+has+expired.", 302)
+    # SSO-only panels: passwords stay as a break-glass for admins only
+    try:
+        from core import sso as _sso
+        _ss = _sso.get()
+        if _ss.get("enabled") and not _ss.get("password_login", True) and int(user.get("role", 1) or 0) != 0:
+            return RedirectResponse("/login?error=Please+use+single+sign-on.", 302)
+    except Exception:
+        pass
+
     # --- MFA gate: if TOTP enabled, return pre-auth token for verification ---
     if user.get("totp_enabled"):
         _clear_login_failure(username)

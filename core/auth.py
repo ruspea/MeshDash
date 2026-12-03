@@ -166,22 +166,10 @@ PUBLIC_USERNAME = "public"
 
 
 async def _user_from_token(request: Request) -> Optional[User]:
-    token = request.cookies.get("access_token")
-    if not token or not token.startswith("Bearer "):
-        return None
-    try:
-        payload = jwt.decode(token.split(" ")[1], g.AUTH_SECRET_KEY, algorithms=[ALGORITHM])
-        username = payload.get("sub")
-        if username == "__c2_bridge__" and payload.get("internal"):
-            return User(username="__c2_bridge__", disabled=False)
-        if not username:
-            return None
-    except Exception:
-        return None
-    user = await asyncio.to_thread(g.db_manager.get_user, username)
-    if not user or user["disabled"]:
-        return None
-    return User(**user)
+    # One resolver for cookie sessions, header JWTs, API/OAuth tokens and the
+    # internal service token — see core.access. Cached per request.
+    from core.access import resolve_request_user
+    return await resolve_request_user(request)
 
 
 async def get_current_active_user(request: Request) -> User:
@@ -198,19 +186,39 @@ def _generate_csrf_token() -> str:
     return secrets.token_urlsafe(CSRF_TOKEN_BYTES)
 
 
-async def verify_csrf(request: Request, user: User = Depends(get_current_active_user)):
-    """Validate CSRF token on state-changing requests (double-submit cookie pattern).
-    GET requests are exempt — they don't change state and plugin bridge pages
-    need to read config without CSRF headers."""
-    # GET requests don't need CSRF — they're read-only
-    if request.method == "GET":
-        return user
+async def verify_csrf_request(request: Request) -> None:
+    """CSRF check on its own (double-submit cookie pattern).
+
+    Exempt: safe methods, and callers that authenticated with a header
+    (API token / bearer JWT) — a browser never attaches those cross-site,
+    so there is no ambient credential to forge.
+    """
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return
+    from core.access import header_authenticated
+    if header_authenticated(request):
+        return
     cookie_token = request.cookies.get("csrf-token", "")
     header_token = request.headers.get("x-csrf-token", "")
     if not cookie_token or not header_token:
         raise HTTPException(status_code=403, detail="CSRF token missing")
-    if cookie_token != header_token:
+    if not secrets.compare_digest(cookie_token, header_token):
         raise HTTPException(status_code=403, detail="CSRF token mismatch")
+
+
+async def verify_csrf(request: Request, user: User = Depends(get_current_active_user)):
+    """Validate CSRF token on state-changing requests (double-submit cookie pattern).
+    GET requests are exempt — they don't change state and plugin bridge pages
+    need to read config without CSRF headers."""
+    await verify_csrf_request(request)
+    return user
+
+
+async def require_operator(request: Request, user: User = Depends(verify_csrf)) -> User:
+    """Actions that transmit or change mesh state: operators and admins."""
+    if user.username == PUBLIC_USERNAME or (user.role is not None and user.role >= 2
+                                            and user.username != "__c2_bridge__"):
+        raise HTTPException(status_code=403, detail="Operator login required")
     return user
 
 
@@ -218,10 +226,23 @@ async def require_admin(request: Request, user: User = Depends(verify_csrf)) -> 
     """System-level actions (config, updates, restart, plugins, console).
 
     Logged-in operators and admins only: never the anonymous public-mode
-    viewer, never a spectator account.
+    viewer, never a spectator account. An API token needs the "admin" scope.
     """
     if user.username == PUBLIC_USERNAME or (user.role is not None and user.role >= 2
                                             and user.username != "__c2_bridge__"):
         raise HTTPException(status_code=403, detail="Administrator login required")
+    tok = getattr(request.state, "token", None)
+    if tok and "admin" not in (tok.get("scopes") or []):
+        raise HTTPException(status_code=403, detail="This token needs the 'admin' scope")
+    return user
+
+
+async def require_full_admin(request: Request, user: User = Depends(verify_csrf)) -> User:
+    """Role 0 only (user management, security settings, AI connector setup)."""
+    if user.role != 0 or user.username in (PUBLIC_USERNAME, "__c2_bridge__", "__internal__"):
+        raise HTTPException(status_code=403, detail="Admin access required")
+    tok = getattr(request.state, "token", None)
+    if tok and "admin" not in (tok.get("scopes") or []):
+        raise HTTPException(status_code=403, detail="This token needs the 'admin' scope")
     return user
 

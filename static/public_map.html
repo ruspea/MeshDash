@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>__MD_TITLE__</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+<style>
+  :root{--bg:#0a1018;--bg1:#0d1520;--bg2:#111a28;--bd:#1e3048;--bd2:#284058;--txt:#b8c8d8;--txt3:#88a0b8;--acc:#00c8f5;--ok:#00e87a;--warn:#ffa826;--pur:#b060ff;
+        --mono:'SFMono-Regular',ui-monospace,Menlo,Consolas,monospace;--sans:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:var(--sans)}
+  #map{position:fixed;inset:0}
+  .osm-dark{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.6)}
+  .panel{position:fixed;top:12px;left:12px;z-index:1000;max-width:min(380px,calc(100vw - 24px));background:rgba(13,21,32,.92);
+         border:1px solid var(--bd2);border-radius:12px;padding:14px 16px;backdrop-filter:blur(8px);box-shadow:0 8px 32px rgba(0,0,0,.45)}
+  .panel h1{margin:0 0 4px;font-size:17px;letter-spacing:.3px;color:#e6f1fb}
+  .panel p{margin:4px 0 0;font-size:12px;color:var(--txt3);line-height:1.45}
+  .stats{display:flex;gap:10px;margin-top:10px}
+  .stat{flex:1;background:var(--bg2);border:1px solid var(--bd);border-radius:8px;padding:6px 8px;text-align:center}
+  .stat b{display:block;font-family:var(--mono);font-size:18px;color:var(--acc)}
+  .stat span{font-size:10px;color:var(--txt3);text-transform:uppercase;letter-spacing:.8px}
+  .note{margin-top:10px;font-size:11px;color:var(--txt3);display:flex;gap:6px;align-items:flex-start}
+  .note i{font-style:normal;color:var(--ok)}
+  .tier{display:inline-block;font-family:var(--mono);font-size:10px;padding:2px 7px;border-radius:10px;border:1px solid rgba(176,96,255,.4);color:var(--pur);margin-left:6px;vertical-align:middle}
+  .listbtn{position:fixed;bottom:16px;right:16px;z-index:1000;background:rgba(13,21,32,.92);border:1px solid var(--bd2);color:var(--txt);
+           border-radius:20px;padding:9px 14px;font-size:13px;cursor:pointer}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:min(340px,100vw);z-index:1001;background:rgba(13,21,32,.97);border-left:1px solid var(--bd2);
+          transform:translateX(100%);transition:transform .25s;display:flex;flex-direction:column}
+  .drawer.open{transform:none}
+  .drawer header{padding:12px 14px;border-bottom:1px solid var(--bd);display:flex;gap:8px}
+  .drawer input{flex:1;background:var(--bg2);border:1px solid var(--bd2);color:var(--txt);border-radius:8px;padding:8px 10px;font-size:13px}
+  .drawer button{background:none;border:1px solid var(--bd2);color:var(--txt3);border-radius:8px;padding:0 10px;cursor:pointer}
+  .rows{overflow:auto;flex:1}
+  .row{padding:10px 14px;border-bottom:1px solid var(--bd);cursor:pointer;display:flex;justify-content:space-between;gap:10px;font-size:13px}
+  .row:hover{background:var(--bg2)}
+  .row small{color:var(--txt3);font-size:11px}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--txt3)}
+  .dot.on{background:var(--ok);box-shadow:0 0 6px var(--ok)}
+  .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--bg1);color:var(--txt);border:1px solid var(--bd2)}
+  .leaflet-popup-content{font-size:12.5px;line-height:1.5;margin:10px 12px}
+  .pp-title{font-weight:700;color:#e6f1fb;font-size:14px}
+  .pp-meta{color:var(--txt3)}
+  .err{position:fixed;inset:0;display:grid;place-items:center;z-index:2000;background:var(--bg);color:var(--txt3);font-size:14px}
+  @media(max-width:600px){.panel{top:8px;left:8px;right:8px;max-width:none}.stats{gap:6px}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="panel" id="panel">
+  <h1 id="title">__MD_TITLE__</h1>
+  <p id="desc"></p>
+  <div class="stats">
+    <div class="stat"><b id="s-nodes">–</b><span>Nodes</span></div>
+    <div class="stat"><b id="s-online">–</b><span>Active</span></div>
+    <div class="stat"><b id="s-infra">–</b><span>Repeaters</span></div>
+  </div>
+  <div class="note"><i>●</i><span id="privacy-note">Positions are approximate to protect people's homes.</span></div>
+</div>
+<button class="listbtn" id="listbtn" type="button">☰ Nodes</button>
+<aside class="drawer" id="drawer" aria-label="Node list">
+  <header><input id="q" type="search" placeholder="Search nodes" autocomplete="off"><button id="close" type="button" aria-label="Close">✕</button></header>
+  <div class="rows" id="rows"></div>
+</aside>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+<script>
+(function(){
+  const BOOT = __MD_BOOT__;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const ago = t => { if(!t) return 'not recently'; const s = Date.now()/1000 - t; if (s < 3600) return 'within the hour';
+    if (s < 86400) return 'about ' + Math.round(s/3600) + ' h ago'; return Math.round(s/86400) + ' d ago'; };
+  const fmtAcc = m => !m ? 'exact' : (m >= 1000 ? '±' + (m/1000).toFixed(m >= 10000 ? 0 : 1) + ' km' : '±' + m + ' m');
+
+  const map = L.map('map', {zoomControl: true, attributionControl: true, worldCopyJump: true}).setView([20, 0], 2);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, className: 'osm-dark',
+    referrerPolicy: 'strict-origin-when-cross-origin',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+  const layer = L.layerGroup().addTo(map);
+  const heatLayer = L.layerGroup().addTo(map);
+  let firstFit = true, nodes = [];
+
+  function render(d){
+    document.getElementById('title').innerHTML = esc(d.title) + (d.tier === 'friends' ? '<span class="tier">FRIENDS VIEW</span>' : '');
+    document.title = d.title;
+    document.getElementById('desc').textContent = d.description || '';
+    nodes = d.nodes || [];
+    const withPos = nodes.filter(n => n.position);
+    document.getElementById('s-nodes').textContent = nodes.length || (d.heat||[]).reduce((a,c)=>a+c.count,0) || 0;
+    document.getElementById('s-online').textContent = nodes.filter(n => n.online).length;
+    document.getElementById('s-infra').textContent = nodes.filter(n => n.infrastructure).length;
+    const delay = d.delay_min ? `Shown ${d.delay_min} minutes behind. ` : '';
+    document.getElementById('privacy-note').textContent = delay + 'Positions are approximate; circles show the area a node is somewhere in.';
+
+    layer.clearLayers(); heatLayer.clearLayers();
+    const bounds = [];
+    (d.heat || []).forEach(c => {
+      const half = c.size_m / 2, dLat = half / 111320, dLon = half / (111320 * Math.cos(c.lat * Math.PI/180));
+      const intensity = Math.min(1, 0.25 + Math.log2(c.count) / 6);
+      L.rectangle([[c.lat - dLat, c.lon - dLon], [c.lat + dLat, c.lon + dLon]],
+        {stroke: false, fillColor: '#00c8f5', fillOpacity: 0.12 + intensity * 0.45, interactive: true})
+        .bindTooltip(`${c.count} nodes in this area`).addTo(heatLayer);
+      bounds.push([c.lat, c.lon]);
+    });
+    withPos.forEach(n => {
+      const p = n.position, color = n.infrastructure ? '#b060ff' : (n.online ? '#00e87a' : '#88a0b8');
+      if (p.accuracy_m >= 150) {
+        L.circle([p.lat, p.lon], {radius: p.accuracy_m, color, weight: 1, opacity: .55, fillColor: color, fillOpacity: .08, interactive: false}).addTo(layer);
+      }
+      const m = L.circleMarker([p.lat, p.lon], {radius: n.infrastructure ? 7 : 5, color: '#0a1018', weight: 2, fillColor: color, fillOpacity: .95});
+      m.bindPopup(`<div class="pp-title">${esc(n.long_name || n.short_name || n.id)}</div>
+        <div class="pp-meta">${esc(n.short_name)} · ${esc((n.role||'node').toLowerCase().replace(/_/g,' '))}${n.hw_model ? ' · ' + esc(n.hw_model) : ''}</div>
+        <div>Last heard ${ago(n.last_heard)}${n.hops_away != null ? ' · ' + n.hops_away + ' hop' + (n.hops_away === 1 ? '' : 's') : ''}</div>
+        <div class="pp-meta">Position ${fmtAcc(p.accuracy_m)}${n.battery != null ? ' · battery ' + n.battery + '%' : ''}</div>`);
+      m.addTo(layer); m._mdId = n.id; bounds.push([p.lat, p.lon]);
+    });
+    if (firstFit && bounds.length) { map.fitBounds(bounds, {padding: [40, 40], maxZoom: 12}); firstFit = false; }
+    renderList();
+  }
+
+  function renderList(){
+    const q = document.getElementById('q').value.trim().toLowerCase();
+    const rows = nodes.filter(n => !q || (n.short_name||'').toLowerCase().includes(q) || (n.long_name||'').toLowerCase().includes(q) || n.id.includes(q));
+    document.getElementById('rows').innerHTML = rows.map(n => `<div class="row" data-id="${esc(n.id)}">
+      <div><span class="dot ${n.online ? 'on' : ''}"></span>${esc(n.long_name || n.short_name || n.id)}<br><small>${esc((n.role||'').replace(/_/g,' '))}</small></div>
+      <small>${ago(n.last_heard)}${n.position ? '' : '<br>no position'}</small></div>`).join('') || '<div class="row"><small>No nodes</small></div>';
+  }
+
+  document.getElementById('rows').addEventListener('click', e => {
+    const row = e.target.closest('.row'); if (!row || !row.dataset.id) return;
+    const n = nodes.find(x => x.id === row.dataset.id); if (!n || !n.position) return;
+    map.setView([n.position.lat, n.position.lon], 12);
+    layer.eachLayer(l => { if (l._mdId === n.id) l.openPopup(); });
+    if (window.innerWidth < 700) document.getElementById('drawer').classList.remove('open');
+  });
+  document.getElementById('q').addEventListener('input', renderList);
+  document.getElementById('listbtn').onclick = () => document.getElementById('drawer').classList.add('open');
+  document.getElementById('close').onclick = () => document.getElementById('drawer').classList.remove('open');
+
+  async function load(){
+    try {
+      const url = '/api/public/map' + (BOOT.key ? '?key=' + encodeURIComponent(BOOT.key) : '');
+      const r = await fetch(url, {cache: 'no-store', credentials: 'omit'});
+      if (!r.ok) throw new Error(r.status === 404 ? 'This map is not available.' : 'Could not load the map (' + r.status + ').');
+      render(await r.json());
+    } catch (e) {
+      if (!nodes.length) { const d = document.createElement('div'); d.className = 'err'; d.textContent = e.message; document.body.appendChild(d); }
+    }
+  }
+  load(); setInterval(load, 60000);
+})();
+</script>
+</body>
+</html>

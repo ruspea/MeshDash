@@ -201,10 +201,13 @@ class PluginManager:
                                 )
                         return plugin_state_check
 
+                    from core.access import plugin_route_guard, register_plugin_public_paths
+                    _rp = manifest.get("router_prefix", f"/api/plugins/{pid}")
+                    register_plugin_public_paths(pid, _rp, manifest.get("public_paths") or [])
                     app_ref.include_router(
                         plugin_module.plugin_router,
-                        prefix=manifest.get("router_prefix", f"/api/plugins/{pid}"),
-                        dependencies=[Depends(_make_state_check(pid))],
+                        prefix=_rp,
+                        dependencies=[Depends(_make_state_check(pid)), Depends(plugin_route_guard(pid))],
                     )
 
             PLUGIN_REGISTRY[pid]["status"] = "running"
@@ -457,10 +460,11 @@ async def _attempt_plugin_recovery(pid: str, max_attempts: int = 3):
                 return plugin_state_check
 
             try:
+                from core.access import plugin_route_guard
                 app.include_router(
                     new_module.plugin_router,
                     prefix=manifest.get("router_prefix", f"/api/plugins/{pid}"),
-                    dependencies=[Depends(_make_state_check_recov(pid))],
+                    dependencies=[Depends(_make_state_check_recov(pid)), Depends(plugin_route_guard(pid))],
                 )
                 logger.info(f"    [plug:ok] Remounted routes for '{pid}'.")
             except Exception as e:

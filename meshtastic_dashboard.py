@@ -661,10 +661,13 @@ class PluginManager:
                                 )
                         return plugin_state_check
 
+                    from core.access import plugin_route_guard, register_plugin_public_paths
+                    _rp = manifest.get("router_prefix", f"/api/plugins/{pid}")
+                    register_plugin_public_paths(pid, _rp, manifest.get("public_paths") or [])
                     app.include_router(
                         plugin_module.plugin_router,
-                        prefix=manifest.get("router_prefix", f"/api/plugins/{pid}"),
-                        dependencies=[Depends(_make_state_check(pid)), Depends(verify_csrf)],
+                        prefix=_rp,
+                        dependencies=[Depends(_make_state_check(pid)), Depends(plugin_route_guard(pid))],
                     )
 
             PLUGIN_REGISTRY[pid]["status"] = "running"
@@ -1156,6 +1159,12 @@ async def lifespan(app: FastAPI):
     pub.subscribe(on_fast_rx, "meshtastic.receive")
     pub.subscribe(on_fast_tx, "meshtastic.sent")
     logger.info(" Connection manager initialised and callbacks registered.")
+    # Event journal (new/quiet/back nodes, low battery, emergencies, radio up/down)
+    try:
+        from core import events as _core_events
+        _core_events.start(pub)
+    except Exception as _ev_err:
+        logger.warning("Event journal not started: %s", _ev_err)
 
     _persisted = _load_slots_file()
     for _ps in _persisted:
@@ -1310,6 +1319,7 @@ async def lifespan(app: FastAPI):
         remote_c2_worker_enhanced,
         connection_heartbeat_worker,
         plugin_watchdog_worker,  # R2.x hang detection
+        __import__("core.events", fromlist=["scanner"]).scanner,  # R3.2 event journal scan
     ]
 
     def handle_task_result(task):
@@ -1420,6 +1430,12 @@ app.include_router(web_routes)
 app.include_router(slot_routes)
 app.include_router(map_routes)
 app.include_router(node_config_routes)
+from core.routes.privacy_routes import router as privacy_routes
+app.include_router(privacy_routes)
+from core.mcp.server import router as mcp_router
+app.include_router(mcp_router)
+from core.routes.security_routes import router as security_routes
+app.include_router(security_routes)
 
 # Debug page — diagnostics for the Debug view (version/plugins/errors/logs)
 app.include_router(debug_routes)
@@ -1436,6 +1452,8 @@ async def _login_required_handler(request: Request, exc: _LoginRequired):
     return JSONResponse({"detail": exc.detail}, status_code=401)
 
 
+from core.access import access_gate as _access_gate
+app.middleware("http")(_access_gate)
 app.middleware("http")(_inject_sw_header)
 app.middleware("http")(_inject_request_id)
 app.middleware("http")(_security_headers)

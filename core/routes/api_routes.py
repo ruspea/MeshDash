@@ -279,6 +279,7 @@ async def api_hw_logs(limit: int = 50):
 
 @router.get("/api/messages/history")
 async def api_msg_hist(
+    request: Request,
     from_id: str = None,
     to_id: str = None,
     channel: int = None,
@@ -293,7 +294,9 @@ async def api_msg_hist(
         channel = None
     elif channel is None:
         channel = 0
-    return await asyncio.to_thread(_db.get_messages, from_id, to_id, channel, limit=limit)
+    rows = await asyncio.to_thread(_db.get_messages, from_id, to_id, channel, limit=limit)
+    from core.access import resolve_request_user, filter_messages_for
+    return filter_messages_for(await resolve_request_user(request), slot_id, rows)
 
 
 # GET /api/metrics/averages
@@ -844,6 +847,11 @@ async def send_msg(req: dict, request: Request, u: User = Depends(verify_csrf)):
     channel_index = parsed.channel if parsed.channel is not None else 0
     destination = parsed.destination or "^all"
     want_ack = destination != "^all"
+    from core.access import channel_allowed, dms_allowed
+    if destination != "^all" and not dms_allowed(u):
+        raise HTTPException(403, "Your account cannot send direct messages.")
+    if destination == "^all" and not channel_allowed(u, parsed.slot_id, channel_index):
+        raise HTTPException(403, "Your account cannot use that channel.")
 
     logger.info(f"📤 Outbound message  slot={parsed.slot_id}  dest={destination}  ch={channel_index}  msg='{parsed.message[:60]}'")
 

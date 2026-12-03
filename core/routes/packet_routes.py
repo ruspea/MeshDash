@@ -3,6 +3,7 @@ import core.globals as g
 # Auto-extracted from meshtastic_dashboard.py
 import asyncio
 import logging
+from core.auth import require_operator
 from fastapi import APIRouter, Depends, status
 from core.routes.schemas import User
 from core.auth import verify_csrf, get_current_active_user
@@ -47,7 +48,7 @@ async def api_global_search(q: str, limit: int = 50, slot_id: str = "node_0", us
 
 
 @router.post("/api/alert")
-async def trigger_alert(msg: str):
+async def trigger_alert(msg: str, user: User = Depends(require_operator)):
     await send_system_message(f"ALERT: {msg}")
     return {"status": "Alert broadcasted"}
 

@@ -1095,6 +1095,9 @@ const _sse = {
         es.addEventListener('sync_status',       stamp(_sseHandlers.syncStatus));
         es.addEventListener('traceroute_result', stamp(_sseHandlers.tracerouteResult));
         es.addEventListener('plugin_update', stamp(_sseHandlers.pluginUpdate));
+        // R3.2: AI-connector approvals and critical mesh events (static/js/notices.js)
+        es.addEventListener('approval_request', e => { try { window.MDNotices && window.MDNotices.approval(JSON.parse(e.data)); } catch (x) {} });
+        es.addEventListener('mesh_event', e => { try { window.MDNotices && window.MDNotices.meshEvent(JSON.parse(e.data)); } catch (x) {} });
         es.addEventListener('restart_imminent', function(e) {
             try {
                 var d = JSON.parse(e.data);

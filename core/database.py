@@ -283,6 +283,11 @@ class DatabaseManager:
             ("must_setup_mfa", "BOOLEAN DEFAULT FALSE"),
             ("last_login", "DATETIME DEFAULT NULL"),
             ("login_count", "INTEGER DEFAULT 0"),
+            # R3.2 — guests, per-user limits, single sign-on
+            ("expires_at", "REAL DEFAULT NULL"),
+            ("permissions", "TEXT DEFAULT NULL"),
+            ("auth_source", "TEXT DEFAULT 'local'"),
+            ("email", "TEXT DEFAULT NULL"),
         ]
         for col_name, col_def in _user_migrations:
             try:
@@ -486,12 +491,28 @@ class DatabaseManager:
         )
         conn.commit()
 
+    def set_user_limits(self, username: str, permissions_json: Optional[str], expires_at: Optional[float]):
+        """R3.2: per-user radio/plugin/channel limits and guest expiry."""
+        conn = self._get_connection()
+        conn.execute("UPDATE users SET permissions = ?, expires_at = ? WHERE username = ?",
+                     (permissions_json, expires_at, username))
+        conn.commit()
+
+    def set_user_identity(self, username: str, auth_source: Optional[str] = None, email: Optional[str] = None):
+        conn = self._get_connection()
+        if auth_source is not None:
+            conn.execute("UPDATE users SET auth_source = ? WHERE username = ?", (auth_source, username))
+        if email is not None:
+            conn.execute("UPDATE users SET email = ? WHERE username = ?", (email, username))
+        conn.commit()
+
     def get_all_users_full(self) -> List[Dict]:
         """Return all users with login stats for admin dashboard."""
         conn = self._get_connection()
         rows = conn.execute(
             "SELECT id, username, disabled, role, totp_enabled, force_mfa, must_setup_mfa, "
-            "last_login, login_count, created_at FROM users ORDER BY id"
+            "last_login, login_count, created_at, expires_at, permissions, auth_source, email "
+            "FROM users ORDER BY id"
         ).fetchall()
         return [dict(r) for r in rows]
 

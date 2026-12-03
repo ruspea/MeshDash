@@ -144,7 +144,7 @@ async def _attempt_plugin_recovery(pid: str, max_attempts: int = 3):
                 g.app.include_router(
                     new_module.plugin_router,
                     prefix=manifest.get("router_prefix", f"/api/plugins/{pid}"),
-                    dependencies=[Depends(_make_state_check(pid)), Depends(verify_csrf)],
+                    dependencies=[Depends(_make_state_check(pid)), Depends(__import__("core.access", fromlist=["plugin_route_guard"]).plugin_route_guard(pid))],
                 )
                 logger.info(f"     Remounted routes for '{pid}'.")
             except Exception as e:
@@ -255,6 +255,11 @@ async def prune_history_periodically():
         if flush_tick % 360 == 0:
             prune_cycle += 1
             await asyncio.to_thread(g.db_manager.prune_old_data, g.DATA_RETENTION_DAYS)
+            try:
+                from core import store as _core_store
+                await asyncio.to_thread(_core_store.prune, 90)
+            except Exception as _spe:
+                logger.debug(f"core store prune skipped: {_spe}")
 
             #  Daily PRAGMA optimize (every 24 cycles of hourly prune) 
             if prune_cycle % 24 == 0 and not g.db_manager.ephemeral:

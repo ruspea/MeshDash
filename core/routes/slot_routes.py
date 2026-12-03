@@ -55,6 +55,8 @@ except ImportError:
 @router.api_route("/sse", methods=["GET", "HEAD", "POST"])
 async def sse(request: Request):
     global _sse_client_id
+    from core.access import resolve_request_user, sse_payload_allowed
+    _viewer = await resolve_request_user(request)
 
     # R2.X: Reject connections beyond cap
     async with g.sse_queues_lock:
@@ -86,7 +88,8 @@ async def sse(request: Request):
                     break
                 try:
                     payload = await asyncio.wait_for(q.get(), timeout=30.0)
-                    yield payload
+                    if _viewer is None or sse_payload_allowed(_viewer, "node_0", payload):
+                        yield payload
                     q.task_done()
                 except asyncio.TimeoutError:
                     # R2.X: Send a keepalive comment so proxies don't kill idle connections
@@ -111,7 +114,10 @@ async def sse(request: Request):
 @router.get("/api/slots")
 async def list_slots(user: User = Depends(get_current_active_user)):
     result = {}
+    from core.access import slot_allowed
     for sid, slot in g.NODE_REGISTRY.items():
+        if not slot_allowed(user, sid):
+            continue
         cm = slot.g.connection_manager
         conn_type = "UNKNOWN"
         if cm is not None:
@@ -532,6 +538,8 @@ async def slot_status(slot_id: str, user: User = Depends(get_current_active_user
 
 @router.api_route("/sse/all", methods=["GET", "HEAD", "POST"])
 async def sse_all(request: Request):
+    from core.access import resolve_request_user, sse_payload_allowed
+    _viewer = await resolve_request_user(request)
     """Multiplexed SSE stream  receives events from every connected slot.
     Used by the frontend when slot_id === 'all'.
     On connect, immediately sends merged nodes from all slots so the UI
@@ -574,7 +582,8 @@ async def sse_all(request: Request):
                     break
                 try:
                     payload = await asyncio.wait_for(q.get(), timeout=30.0)
-                    yield payload
+                    if _viewer is None or sse_payload_allowed(_viewer, "all", payload):
+                        yield payload
                     q.task_done()
                 except asyncio.TimeoutError:
                     yield {"event": "ping", "data": "{}"}
@@ -594,6 +603,8 @@ async def sse_all(request: Request):
 
 @router.api_route("/sse/{slot_id}", methods=["GET", "HEAD", "POST"])
 async def sse_slot(request: Request, slot_id: str):
+    from core.access import resolve_request_user, sse_payload_allowed
+    _viewer = await resolve_request_user(request)
     slot = g.NODE_REGISTRY.get(slot_id)
     if not slot:
         raise HTTPException(404, f"Slot '{slot_id}' not found.")
@@ -649,7 +660,8 @@ async def sse_slot(request: Request, slot_id: str):
                     break
                 try:
                     payload = await asyncio.wait_for(q.get(), timeout=30.0)
-                    yield payload
+                    if _viewer is None or sse_payload_allowed(_viewer, slot_id, payload):
+                        yield payload
                     q.task_done()
                 except asyncio.TimeoutError:
                     yield {"event": "ping", "data": "{}"}

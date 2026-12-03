@@ -84,7 +84,10 @@ async def clear_plugin_logs(plugin_id: str, user: User = Depends(require_admin))
 async def get_plugin_menu(user: User = Depends(get_current_active_user)):
     """Aggregates active plugin nav menus."""
     nav_items = []
+    from core.access import plugin_allowed
     for pid, data in g.PLUGIN_REGISTRY.items():
+        if not plugin_allowed(user, pid):
+            continue
         if data["status"] == "running" and "nav_menu" in data["manifest"]:
             for item in data["manifest"]["nav_menu"]:
                 item_copy = item.copy()

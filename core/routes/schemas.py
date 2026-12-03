@@ -62,6 +62,10 @@ class User(PydanticBaseModel):
     username: str
     disabled: Optional[bool] = None
     role: Optional[int] = 1  # 0=admin, 1=operator, 2=spectator
+    # Optional limits (core.access.parse_permissions): slots / plugins / channels / dms.
+    permissions: Optional[Dict[str, Any]] = None
+    # Guest accounts stop working after this unix time.
+    expires_at: Optional[float] = None
 
 
 class TokenData(PydanticBaseModel):

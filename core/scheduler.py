@@ -508,7 +508,11 @@ async def send_heartbeat(client: httpx.AsyncClient):
         for attempt in range(MAX_RETRIES):
             if attempt > 0: await asyncio.sleep(INITIAL_RETRY_DELAY_SECONDS * (2 ** attempt))
             try:
-                resp = await client.get(url, timeout=timeout_val)
+                # Self-calls carry the panel's internal (GET-only) session:
+                # the API no longer answers anonymous callers (R3.2).
+                from core.access import internal_cookie_value
+                resp = await client.get(url, timeout=timeout_val,
+                                        headers={"Cookie": f'access_token="{internal_cookie_value()}"'})
                 if 200 <= resp.status_code < 300: return resp.json(), None
                 last_err = httpx.HTTPStatusError(f"Status {resp.status_code}", request=resp.request, response=resp)
             except Exception as e: 
@@ -538,8 +542,45 @@ async def send_heartbeat(client: httpx.AsyncClient):
     if not processed_local_node_info and local_node_id:
         processed_local_node_info = {"node_id": local_node_id}
 
+    # R3.2: the community map gets the same public view as every other
+    # outward surface (blurred, delayed, home zones, per-node modes).
+    _priv = None
+    try:
+        from core import privacy as _privacy
+        _ps = _privacy.get_settings()
+        if _ps.get("enabled") and _ps.get("apply_to_community"):
+            _priv = (_privacy, _ps, time.time())
+    except Exception as _pe:
+        logger.debug(f"privacy unavailable for heartbeat: {_pe}")
+
+    def _apply_privacy(node_dict: Dict[str, Any], node_id_str: str) -> Dict[str, Any]:
+        mod, ps, now = _priv
+        src = all_nodes_data.get(node_id_str) if isinstance(all_nodes_data, dict) else None
+        proj = None
+        try:
+            proj = mod.project_node(node_id_str, src or node_dict, "public", ps, now, None)
+        except Exception:
+            proj = None
+        pos = (proj or {}).get("position")
+        for d in (node_dict, node_dict.get("position") if isinstance(node_dict.get("position"), dict) else None):
+            if d is None:
+                continue
+            d["latitude"] = pos["lat"] if pos else location_disabled_placeholder
+            d["longitude"] = pos["lon"] if pos else location_disabled_placeholder
+            d.pop("latitudeI", None); d.pop("longitudeI", None)
+            d.pop("latitude_i", None); d.pop("longitude_i", None)
+            raw = d.get("raw")
+            if isinstance(raw, dict):
+                for k in ("latitude_i", "longitude_i", "latitudeI", "longitudeI"):
+                    raw.pop(k, None)
+        if pos:
+            node_dict["position_accuracy_m"] = pos.get("accuracy_m")
+        return node_dict
+
     def _process_node_location(node_dict: Dict[str, Any], node_id_str: str, is_local: bool):
         should_send_location = SEND_LOCAL_NODE_LOCATION if is_local else SEND_OTHER_NODES_LOCATION
+        if _priv is not None and should_send_location:
+            return _apply_privacy(node_dict, node_id_str)
         if not should_send_location:
             node_dict['latitude'] = location_disabled_placeholder
             node_dict['longitude'] = location_disabled_placeholder
@@ -567,6 +608,18 @@ async def send_heartbeat(client: httpx.AsyncClient):
 
     if processed_local_node_info and local_node_id: 
         processed_local_node_info = _process_node_location(processed_local_node_info, local_node_id, is_local=True)
+    # Channel keys never leave the panel (they used to ride along in channels_json).
+    if isinstance(processed_local_node_info, dict) and processed_local_node_info.get("channels_json"):
+        try:
+            _chs = json.loads(processed_local_node_info["channels_json"])
+            for _c in _chs if isinstance(_chs, list) else []:
+                if isinstance(_c, dict):
+                    _c.pop("psk", None)
+                    if isinstance(_c.get("settings"), dict):
+                        _c["settings"].pop("psk", None)
+            processed_local_node_info["channels_json"] = json.dumps(_chs)
+        except Exception:
+            processed_local_node_info.pop("channels_json", None)
 
     if isinstance(all_nodes_data, dict):
         for node_id_key, node_data_val in all_nodes_data.items():

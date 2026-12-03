@@ -1,0 +1,267 @@
+<style>
+  .pv-wrap{max-width:1500px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+  .pv-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .pv-title{font-size:16px;font-weight:800;color:var(--txt);letter-spacing:1px}
+  .pv-sub{font-size:11px;color:var(--txt3);font-family:var(--mono)}
+  .pv-maps{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .pv-map{height:420px;border-radius:8px;border:1px solid var(--bd2);background:var(--bg)}
+  .pv-cap{font-family:var(--mono);font-size:10px;color:var(--txt3);text-transform:uppercase;letter-spacing:1px;margin:0 0 6px}
+  .pv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
+  .pv-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--bd)}
+  .pv-row:last-child{border-bottom:none}
+  .pv-lbl{font-size:12px;color:var(--txt2)}
+  .pv-lbl small{display:block;color:var(--txt3);font-size:10.5px;margin-top:2px}
+  .pv-in{width:110px}
+  .pv-ck{display:flex;gap:10px;padding:8px 10px;border-radius:6px;margin-bottom:6px;font-size:12px;border:1px solid var(--bd)}
+  .pv-ck b{display:block;color:var(--txt)}
+  .pv-ck span{color:var(--txt3);font-size:11px}
+  .pv-ck.ok{border-color:rgba(0,232,122,.3)} .pv-ck.warn{border-color:rgba(255,168,38,.4)} .pv-ck.tip{border-color:rgba(176,96,255,.35)}
+  .pv-ico{width:18px;text-align:center;flex-shrink:0}
+  .pv-tbl{width:100%;border-collapse:collapse;font-size:12px}
+  .pv-tbl th{text-align:left;color:var(--txt3);font-size:10px;text-transform:uppercase;letter-spacing:1px;padding:6px 8px;border-bottom:1px solid var(--bd2)}
+  .pv-tbl td{padding:6px 8px;border-bottom:1px solid var(--bd)}
+  .pv-scroll{max-height:360px;overflow:auto}
+  .pv-seg{display:inline-flex;border:1px solid var(--bd2);border-radius:6px;overflow:hidden}
+  .pv-seg button{background:none;border:none;color:var(--txt3);padding:5px 12px;font-family:var(--mono);font-size:11px;cursor:pointer}
+  .pv-seg button.on{background:var(--acc-dim);color:var(--acc)}
+  .pv-url{font-family:var(--mono);font-size:11px;word-break:break-all;background:var(--bg);border:1px solid var(--acc);padding:8px;border-radius:6px;margin-top:8px;color:var(--acc)}
+  .pv-hint{font-size:11px;color:var(--txt3);margin-top:6px}
+  .pv-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--bg2);border:1px solid var(--acc);color:var(--txt);padding:10px 16px;border-radius:8px;font-size:12px;z-index:99999}
+  @media(max-width:1000px){.pv-maps{grid-template-columns:1fr}}
+</style>
+
+<div class="pv-wrap" id="pv-root">
+  <div class="pv-head">
+    <span class="pv-title"><i class="fas fa-user-shield"></i> PRIVACY</span>
+    <span class="pv-sub">One set of rules for everything a stranger can see: the public map, friends links, share widgets, the community map and AI tokens.</span>
+  </div>
+
+  <div class="card"><div class="ch"><span class="ct">Privacy check-up</span><span class="pv-sub" id="pv-ck-sum"></span></div>
+    <div class="cb" id="pv-checkup"><span class="pv-sub">Checking…</span></div></div>
+
+  <div class="card">
+    <div class="ch"><span class="ct">Preview</span>
+      <div class="pv-seg" id="pv-tier"><button data-t="public" class="on">STRANGERS</button><button data-t="friends">FRIENDS</button></div>
+      <span class="pv-sub" id="pv-prev-sum"></span>
+    </div>
+    <div class="cb">
+      <div class="pv-maps">
+        <div><p class="pv-cap">What you see (true positions) — click to place a home zone</p><div class="pv-map" id="pv-map-true"></div></div>
+        <div><p class="pv-cap" id="pv-cap-pub">What strangers see</p><div class="pv-map" id="pv-map-pub"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pv-grid">
+    <div class="card"><div class="ch"><span class="ct">Rules</span></div><div class="cb">
+      <div class="pv-row"><div class="pv-lbl">Privacy rules on<small>Off means public surfaces show nothing at all.</small></div>
+        <label class="tog"><input type="checkbox" data-k="enabled"><span class="tog-sl"></span></label></div>
+      <div class="pv-row"><div class="pv-lbl">Default for nodes<small>Nodes without their own setting.</small></div>
+        <select class="inp pv-in" data-k="default_mode"><option value="exact">exact</option><option value="blurred">blurred</option><option value="area">area only</option><option value="hidden">hidden</option></select></div>
+      <div class="pv-row"><div class="pv-lbl">Routers &amp; repeaters<small>Fixed infrastructure can usually be shown exactly.</small></div>
+        <select class="inp pv-in" data-k="infra_mode"><option value="inherit">same as default</option><option value="exact">exact</option><option value="blurred">blurred</option><option value="area">area only</option><option value="hidden">hidden</option></select></div>
+      <div class="pv-row"><div class="pv-lbl">Blur size (m)<small>Blurred nodes snap to a grid this big.</small></div><input class="inp mono pv-in" type="number" data-k="blur_m" min="200" max="20000" step="100"></div>
+      <div class="pv-row"><div class="pv-lbl">Area size (m)<small>"Area only" nodes, roughly a town.</small></div><input class="inp mono pv-in" type="number" data-k="area_m" min="2000" max="100000" step="500"></div>
+      <div class="pv-row"><div class="pv-lbl">Delay for strangers (min)<small>Public positions run this far behind.</small></div><input class="inp mono pv-in" type="number" data-k="delay_min" min="0" max="1440"></div>
+      <div class="pv-row"><div class="pv-lbl">Delay for friends (min)</div><input class="inp mono pv-in" type="number" data-k="friends_delay_min" min="0" max="1440"></div>
+      <div class="pv-row"><div class="pv-lbl">Friends see one step more<small>blurred → exact, area → blurred.</small></div><label class="tog"><input type="checkbox" data-k="friends_relax"><span class="tog-sl"></span></label></div>
+      <div class="pv-row"><div class="pv-lbl">Show long names to strangers</div><label class="tog"><input type="checkbox" data-k="show_long_names"><span class="tog-sl"></span></label></div>
+      <div class="pv-row"><div class="pv-lbl">Show repeater battery</div><label class="tog"><input type="checkbox" data-k="show_telemetry"><span class="tog-sl"></span></label></div>
+      <div class="pv-row"><div class="pv-lbl">Only nodes heard in the last (h)</div><input class="inp mono pv-in" type="number" data-k="max_age_hours" min="1" max="720"></div>
+      <div class="pv-row"><div class="pv-lbl">Apply to the community map<small>Positions sent to meshdash.co.uk use this view.</small></div><label class="tog"><input type="checkbox" data-k="apply_to_community"><span class="tog-sl"></span></label></div>
+    </div></div>
+
+    <div class="card"><div class="ch"><span class="ct">Public map</span><a class="btn btn-sm" href="/public" target="_blank" rel="noopener" id="pv-open">OPEN ↗</a></div><div class="cb">
+      <div class="pv-row"><div class="pv-lbl">Publish at <span class="mono">/public</span><small>Anyone with the address can view it.</small></div><label class="tog"><input type="checkbox" data-k="public_map.enabled"><span class="tog-sl"></span></label></div>
+      <div class="pv-row"><div class="pv-lbl">Title</div><input class="inp" style="width:200px" data-k="public_map.title" maxlength="80"></div>
+      <div class="pv-row"><div class="pv-lbl">Description</div><input class="inp" style="width:200px" data-k="public_map.description" maxlength="400"></div>
+      <div class="pv-row"><div class="pv-lbl">Show as<small>Heat shows busy areas, never single nodes.</small></div>
+        <select class="inp pv-in" data-k="public_map.mode"><option value="markers">markers</option><option value="heat">heat map</option><option value="both">both</option></select></div>
+      <div class="pv-row"><div class="pv-lbl">Heat cell size (m)</div><input class="inp mono pv-in" type="number" data-k="heat.cell_m" min="500" max="50000" step="250"></div>
+      <div class="pv-row"><div class="pv-lbl">Hide cells with fewer than<small>Stops a single node standing out.</small></div><input class="inp mono pv-in" type="number" data-k="heat.k_min" min="2" max="50"></div>
+
+      <div class="ch" style="padding:14px 0 8px;border:none"><span class="ct">Friends links</span></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <input class="inp" id="pv-link-label" placeholder="Who is it for?" style="flex:1;min-width:140px">
+        <select class="inp" id="pv-link-exp" style="width:120px"><option value="1">1 day</option><option value="7" selected>1 week</option><option value="30">1 month</option><option value="">never</option></select>
+        <button class="btn btn-acc" id="pv-link-add">CREATE LINK</button>
+      </div>
+      <div id="pv-link-new"></div>
+      <div class="pv-scroll" style="max-height:200px;margin-top:8px"><table class="pv-tbl"><tbody id="pv-links"></tbody></table></div>
+    </div></div>
+
+    <div class="card"><div class="ch"><span class="ct">Home zones</span></div><div class="cb">
+      <div class="pv-hint" style="margin:0 0 8px">Click the left map to drop a zone. Nodes inside are hidden (or shown only as an area), whatever their own setting.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <input class="inp" id="pv-z-name" placeholder="Name (e.g. Home)" style="flex:1;min-width:120px">
+        <input class="inp mono" id="pv-z-r" type="number" value="500" min="50" max="50000" style="width:90px" title="Radius (m)">
+        <select class="inp" id="pv-z-mode" style="width:110px"><option value="hide">hide</option><option value="area">area only</option></select>
+      </div>
+      <div class="pv-sub" id="pv-z-pick">No point picked yet.</div>
+      <button class="btn btn-acc" id="pv-z-add" style="margin-top:8px" disabled>ADD ZONE</button>
+      <div class="pv-scroll" style="max-height:220px;margin-top:10px"><table class="pv-tbl"><tbody id="pv-zones"></tbody></table></div>
+    </div></div>
+  </div>
+
+  <div class="card"><div class="ch"><span class="ct">Per-node settings</span><input class="inp" id="pv-n-q" placeholder="Search" style="width:200px;margin-left:auto"></div>
+    <div class="cb p0 pv-scroll" style="max-height:440px"><table class="pv-tbl"><thead><tr><th>Node</th><th>Role</th><th>Strangers see</th><th>Setting</th></tr></thead><tbody id="pv-nodes"></tbody></table></div></div>
+</div>
+
+<script>
+window.PrivacyApp = (function(){
+  let S = null, prev = null, tier = 'public', mapT = null, mapP = null, LT = null, LP = null, pick = null, pickMarker = null, syncing = false;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const toast = m => { const d = document.createElement('div'); d.className = 'pv-toast'; d.textContent = m; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); };
+  const api = async (url, opt = {}) => {
+    opt.headers = Object.assign({'Content-Type': 'application/json'}, opt.headers || {});
+    const r = await fetch(url, opt); let j = null; try { j = await r.json(); } catch (e) {}
+    if (!r.ok) throw new Error((j && (j.detail || j.message)) || ('HTTP ' + r.status));
+    return j;
+  };
+  const get = (o, path) => path.split('.').reduce((a, k) => a == null ? a : a[k], o);
+
+  function fillForm(){
+    document.querySelectorAll('#pv-root [data-k]').forEach(el => {
+      const v = get(S, el.dataset.k);
+      if (el.type === 'checkbox') el.checked = !!v; else el.value = v ?? '';
+    });
+  }
+  function patchFor(el){
+    const parts = el.dataset.k.split('.'); let v = el.type === 'checkbox' ? el.checked : (el.type === 'number' ? Number(el.value) : el.value);
+    const p = {}; if (parts.length === 2) p[parts[0]] = {[parts[1]]: v}; else p[parts[0]] = v; return p;
+  }
+  async function save(el){
+    try { S = await api('/api/privacy/settings', {method: 'PATCH', body: JSON.stringify(patchFor(el))}); fillForm(); toast('Saved'); refreshAll(); }
+    catch (e) { toast('Not saved: ' + e.message); fillForm(); }
+  }
+
+  function mkMap(id){
+    const m = L.map(id, {zoomControl: true, attributionControl: false}).setView([20, 0], 2);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, className: 'osm-dark-tiles', referrerPolicy: 'strict-origin-when-cross-origin'}).addTo(m);
+    return m;
+  }
+  function sync(a, b){ a.on('moveend', () => { if (syncing) return; syncing = true; b.setView(a.getCenter(), a.getZoom(), {animate: false}); syncing = false; }); }
+
+  function drawPreview(fit){
+    if (!prev || !mapT) return;
+    LT.clearLayers(); LP.clearLayers();
+    const colour = {exact: '#00e87a', blurred: '#00c8f5', area: '#ffa826', hidden: '#ff3050'};
+    const pts = [];
+    prev.zones.forEach(z => {
+      L.circle([z.lat, z.lon], {radius: z.radius_m, color: '#b060ff', weight: 1.5, dashArray: '5 4', fillOpacity: .08}).bindTooltip(esc(z.name) + ' (' + z.mode + ')').addTo(LT);
+    });
+    prev.truth.forEach(t => {
+      L.circleMarker([t.lat, t.lon], {radius: 4, color: '#0a1018', weight: 1, fillColor: colour[t.mode] || '#88a0b8', fillOpacity: .95})
+        .bindTooltip(esc(t.short_name || t.id) + ' · ' + t.mode).addTo(LT);
+      pts.push([t.lat, t.lon]);
+    });
+    prev.heat.forEach(c => {
+      const h = c.size_m / 2, dLat = h / 111320, dLon = h / (111320 * Math.cos(c.lat * Math.PI / 180));
+      L.rectangle([[c.lat - dLat, c.lon - dLon], [c.lat + dLat, c.lon + dLon]], {stroke: false, fillColor: '#00c8f5', fillOpacity: .15 + Math.min(.45, c.count / 40)}).bindTooltip(c.count + ' nodes').addTo(LP);
+    });
+    prev.public.forEach(n => {
+      const p = n.position; if (!p) return;
+      if (p.accuracy_m > 100) L.circle([p.lat, p.lon], {radius: p.accuracy_m, color: colour[p.mode] || '#00c8f5', weight: 1, fillOpacity: .06, interactive: false}).addTo(LP);
+      L.circleMarker([p.lat, p.lon], {radius: 4, color: '#0a1018', weight: 1, fillColor: colour[p.mode] || '#00c8f5', fillOpacity: .95})
+        .bindTooltip(esc(n.short_name || n.id) + ' · ±' + p.accuracy_m + ' m').addTo(LP);
+    });
+    const shown = prev.public.filter(n => n.position).length;
+    document.getElementById('pv-prev-sum').textContent = `${prev.truth.length} nodes with a position · strangers see ${shown}` + (prev.heat.length ? ` · ${prev.heat.length} heat cells` : '');
+    document.getElementById('pv-cap-pub').textContent = tier === 'public' ? 'What strangers see' : 'What friends see';
+    if (fit && pts.length) mapT.fitBounds(pts, {padding: [30, 30], maxZoom: 12});
+  }
+
+  function renderLinks(){
+    const rows = (S.links || []).slice().reverse();
+    document.getElementById('pv-links').innerHTML = rows.map(l => `<tr><td>${esc(l.label)}<br><span class="pv-sub">${l.active ? (l.expires_at ? 'until ' + new Date(l.expires_at * 1000).toLocaleDateString() : 'no expiry') : (l.revoked ? 'revoked' : 'expired')}</span></td>
+      <td style="text-align:right">${l.active ? `<button class="btn btn-sm btn-err" data-revoke="${esc(l.id)}">REVOKE</button>` : ''}</td></tr>`).join('') || '<tr><td class="pv-sub">No links yet.</td></tr>';
+  }
+  function renderZones(){
+    document.getElementById('pv-zones').innerHTML = (S.zones || []).map(z => `<tr><td>${esc(z.name)}<br><span class="pv-sub">${z.radius_m} m · ${z.mode}</span></td>
+      <td style="text-align:right"><button class="btn btn-sm" data-goto="${z.lat},${z.lon}">SHOW</button> <button class="btn btn-sm btn-err" data-zdel="${esc(z.id)}">DELETE</button></td></tr>`).join('') || '<tr><td class="pv-sub">No zones yet.</td></tr>';
+  }
+  function renderNodes(){
+    if (!prev) return;
+    const q = document.getElementById('pv-n-q').value.trim().toLowerCase();
+    const pubById = Object.fromEntries(prev.public.map(n => [n.id, n]));
+    const pol = S.node_policies || {};
+    const rows = prev.truth.filter(t => !q || (t.short_name || '').toLowerCase().includes(q) || t.id.includes(q)).slice(0, 400);
+    document.getElementById('pv-nodes').innerHTML = rows.map(t => {
+      const p = pubById[t.id]; const seen = !p ? '<span class="pill p-err">hidden</span>' : (p.position ? `<span class="pill p-acc">${p.position.mode} ±${p.position.accuracy_m} m</span>` : '<span class="pill p-node">no position</span>');
+      const cur = pol[t.id] || '';
+      return `<tr><td>${esc(t.short_name || '')} <span class="pv-sub">${esc(t.id)}</span></td><td class="pv-sub">${esc(p?.role || '')}</td><td>${seen}</td>
+        <td><select class="inp" data-node="${esc(t.id)}" style="width:130px"><option value="">default</option>${['exact','blurred','area','hidden'].map(m => `<option value="${m}" ${cur === m ? 'selected' : ''}>${m}</option>`).join('')}</select></td></tr>`;
+    }).join('') || '<tr><td class="pv-sub" colspan="4">No nodes with a position yet.</td></tr>';
+  }
+  async function renderCheckup(){
+    try {
+      const items = await api('/api/privacy/checkup');
+      const ico = {ok: '✓', warn: '!', info: 'i', tip: '★'};
+      document.getElementById('pv-checkup').innerHTML = items.map(i => `<div class="pv-ck ${i.level}"><span class="pv-ico">${ico[i.level] || '•'}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></div>`).join('') || '<span class="pv-sub">Nothing leaves this panel publicly.</span>';
+      const warns = items.filter(i => i.level === 'warn').length;
+      document.getElementById('pv-ck-sum').textContent = warns ? `${warns} thing(s) to look at` : 'all good';
+    } catch (e) { document.getElementById('pv-checkup').textContent = e.message; }
+  }
+
+  async function refreshAll(fit){
+    try { prev = await api('/api/privacy/preview?tier=' + tier); } catch (e) { toast(e.message); return; }
+    drawPreview(fit); renderNodes(); renderLinks(); renderZones(); renderCheckup();
+  }
+
+  async function init(){
+    if (typeof L === 'undefined') { setTimeout(init, 300); return; }
+    try { S = await api('/api/privacy/settings'); } catch (e) {
+      document.getElementById('pv-root').innerHTML = `<div class="card"><div class="cb">${esc(e.message)} — privacy settings need an admin account.</div></div>`; return; }
+    fillForm();
+    mapT = mkMap('pv-map-true'); mapP = mkMap('pv-map-pub'); sync(mapT, mapP); sync(mapP, mapT);
+    LT = L.layerGroup().addTo(mapT); LP = L.layerGroup().addTo(mapP);
+    mapT.on('click', e => {
+      pick = e.latlng; if (pickMarker) pickMarker.remove();
+      pickMarker = L.circle(pick, {radius: Number(document.getElementById('pv-z-r').value) || 500, color: '#b060ff', dashArray: '4 4'}).addTo(mapT);
+      document.getElementById('pv-z-pick').textContent = `Picked ${pick.lat.toFixed(4)}, ${pick.lng.toFixed(4)}`;
+      document.getElementById('pv-z-add').disabled = false;
+    });
+    document.querySelectorAll('#pv-root [data-k]').forEach(el => el.addEventListener('change', () => save(el)));
+    document.querySelectorAll('#pv-tier button').forEach(b => b.onclick = () => {
+      document.querySelectorAll('#pv-tier button').forEach(x => x.classList.remove('on')); b.classList.add('on'); tier = b.dataset.t; refreshAll(false); });
+    document.getElementById('pv-n-q').oninput = renderNodes;
+    document.getElementById('pv-nodes').addEventListener('change', async e => {
+      const id = e.target.dataset.node; if (!id) return;
+      try {
+        if (e.target.value) await api('/api/privacy/nodes/' + encodeURIComponent(id), {method: 'PUT', body: JSON.stringify({mode: e.target.value})});
+        else await api('/api/privacy/nodes/' + encodeURIComponent(id), {method: 'DELETE'});
+        S = await api('/api/privacy/settings'); toast('Saved'); refreshAll(false);
+      } catch (err) { toast(err.message); }
+    });
+    document.getElementById('pv-z-add').onclick = async () => {
+      if (!pick) return;
+      try {
+        await api('/api/privacy/zones', {method: 'POST', body: JSON.stringify({name: document.getElementById('pv-z-name').value || 'Home', lat: pick.lat, lon: pick.lng,
+          radius_m: Number(document.getElementById('pv-z-r').value) || 500, mode: document.getElementById('pv-z-mode').value})});
+        if (pickMarker) pickMarker.remove(); pick = null; document.getElementById('pv-z-add').disabled = true; document.getElementById('pv-z-pick').textContent = 'Zone added.';
+        S = await api('/api/privacy/settings'); refreshAll(false);
+      } catch (e) { toast(e.message); }
+    };
+    document.getElementById('pv-zones').addEventListener('click', async e => {
+      const del = e.target.dataset.zdel, go = e.target.dataset.goto;
+      if (go) { const [a, b] = go.split(',').map(Number); mapT.setView([a, b], 14); }
+      if (del && confirm('Delete this zone?')) { await api('/api/privacy/zones/' + del, {method: 'DELETE'}); S = await api('/api/privacy/settings'); refreshAll(false); }
+    });
+    document.getElementById('pv-link-add').onclick = async () => {
+      try {
+        const r = await api('/api/privacy/links', {method: 'POST', body: JSON.stringify({label: document.getElementById('pv-link-label').value || 'Friends', expires_days: document.getElementById('pv-link-exp').value || null})});
+        document.getElementById('pv-link-new').innerHTML = `<div class="pv-url">${esc(r.url)}</div><div class="pv-hint">Copy it now — it is shown only once. Revoke it any time.</div>`;
+        try { await navigator.clipboard.writeText(r.url); toast('Link copied'); } catch (e) {}
+        S = await api('/api/privacy/settings'); renderLinks(); renderCheckup();
+      } catch (e) { toast(e.message); }
+    };
+    document.getElementById('pv-links').addEventListener('click', async e => {
+      const id = e.target.dataset.revoke; if (!id || !confirm('Revoke this link? Anyone using it loses access straight away.')) return;
+      await api('/api/privacy/links/' + id, {method: 'DELETE'}); S = await api('/api/privacy/settings'); renderLinks(); renderCheckup();
+    });
+    refreshAll(true);
+  }
+  return {init};
+})();
+window.PrivacyApp.init();
+</script>
