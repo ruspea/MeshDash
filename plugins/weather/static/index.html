@@ -673,7 +673,8 @@ function initMap() {
 
     map=L.map('map',{center:[initLat,initLon],zoom:5,zoomControl:true});
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
-        attribution:'© OpenStreetMap contributors',maxZoom:19
+        attribution:'© OpenStreetMap contributors',maxZoom:19,
+        referrerPolicy:'strict-origin-when-cross-origin'
     }).addTo(map);
 
     if (p.lat&&p.lon) {

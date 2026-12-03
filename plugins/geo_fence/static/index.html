@@ -494,6 +494,7 @@ function _initMap() {
   const _bm = window.MeshDashBasemaps || {};
   L.tileLayer(_bm.default || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
+    referrerPolicy: 'strict-origin-when-cross-origin',
     attribution: _bm.defaultAttribution || '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
   }).addTo(_map);
   _map.setView([51.5, -1.0], 9);

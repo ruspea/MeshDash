@@ -300,6 +300,7 @@ window.c2SwitchModalTab = async function(tab, nodeId) {
             L.tileLayer(_bm.default || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 maxZoom: 19,
                 className: 'osm-dark-tiles',
+                referrerPolicy: 'strict-origin-when-cross-origin',
                 attribution: _bm.defaultAttribution || '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             }).addTo(c2DetailMapInstance);
             

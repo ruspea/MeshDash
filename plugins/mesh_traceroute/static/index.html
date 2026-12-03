@@ -621,6 +621,7 @@ window.C2TracerouteApp = {
         this._map = L.map('tr-map', { center: [54.5, -2], zoom: 6, zoomControl: true });
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             attribution: '© OpenStreetMap contributors', maxZoom: 19,
+            referrerPolicy: 'strict-origin-when-cross-origin',
         }).addTo(this._map);
     },
 

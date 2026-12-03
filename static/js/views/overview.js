@@ -536,6 +536,7 @@ function _ovInitMiniMap(elementId, lat, lon, hasFix, color) {
             detectRetina: false,
             keepBuffer: 0,
             className:  'osm-dark-tiles',   // inverted-OSM dark, matches the map view
+            referrerPolicy: 'strict-origin-when-cross-origin',
             attribution: _bm.defaultAttribution || '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         }).addTo(map);
 

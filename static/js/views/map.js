@@ -26,7 +26,10 @@ window.C2MapApp = {
                 attribution: window.MeshDashBasemaps?.cartoDark
                     ? window.MeshDashBasemaps.cartoAttribution
                     : '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-                subdomains: 'abcd', maxZoom: 19
+                subdomains: 'abcd', maxZoom: 19,
+                // OSM 403s tile requests with no/insufficient Referer when the
+                // panel is behind a public proxy (issue #14) — send the origin.
+                referrerPolicy: 'strict-origin-when-cross-origin'
             }
         },
         satellite: {
@@ -34,14 +37,16 @@ window.C2MapApp = {
             options: {
                 attribution: 'Powered by <a href="https://www.esri.com/">Esri</a> | ' +
                     'Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community',
-                maxZoom: 18
+                maxZoom: 18,
+                referrerPolicy: 'strict-origin-when-cross-origin'
             }
         },
         osm: {
             url: window.MeshDashBasemaps?.default || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
             options: {
                 attribution: window.MeshDashBasemaps?.defaultAttribution || '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-                maxZoom: 19
+                maxZoom: 19,
+                referrerPolicy: 'strict-origin-when-cross-origin'
             }
         },
         'osm-dark': {
@@ -50,7 +55,8 @@ window.C2MapApp = {
             options: {
                 attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
                 maxZoom: 19,
-                className: 'osm-dark-tiles'
+                className: 'osm-dark-tiles',
+                referrerPolicy: 'strict-origin-when-cross-origin'
             }
         },
         offline: {
