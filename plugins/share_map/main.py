@@ -687,7 +687,8 @@ def _render_map(data, cfg, title, theme, refresh_s, data_url, token):
   map = L.map('wmap', {{zoomControl:true, attributionControl:true}})
     .setView([20, 0], CFG.zoom);
   L.tileLayer(CFG.tile_url, {{
-    subdomains:'abcd', maxZoom:19, attribution:CFG.tile_attribution
+    subdomains:'abcd', maxZoom:19, attribution:CFG.tile_attribution,
+    referrerPolicy:'strict-origin-when-cross-origin'
   }}).addTo(map);
 
   // Inject Leaflet CSS overrides
