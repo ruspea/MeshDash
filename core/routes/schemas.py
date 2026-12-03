@@ -4,6 +4,11 @@ import uuid
 from dataclasses import dataclass, field as dc_field
 from typing import Optional, Dict, Any, List, Set
 from pydantic import BaseModel as PydanticBaseModel
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:  # annotations only
+    from core.data import MeshtasticData  # noqa: F401
+    from core.database import DatabaseManager  # noqa: F401
+    from core.connections.meshtastic import MeshtasticConnectionManager  # noqa: F401
 
 
 class _SlotGlobalsProxy:

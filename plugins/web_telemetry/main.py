@@ -66,12 +66,12 @@ async def get_help():
 
 
 async def _watchdog_heartbeat():
-    logger = core_context.get("logger") or logging.getLogger("web_telemetry")
+
     while True:
         try:
             await asyncio.sleep(30)
-            wd  = core_context.get("plugin_watchdog")
-            pid = core_context.get("plugin_id")
+            wd  = _watchdog_dict
+            pid = _plugin_id
             if wd is not None and pid:
                 wd[pid] = time.time()
         except asyncio.CancelledError:

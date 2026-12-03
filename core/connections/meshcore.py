@@ -58,6 +58,7 @@ import asyncio
 import logging
 import random
 from core.connections import ConnectionState
+import core.globals as g
 import time
 from typing import Any, Callable, Dict, List, Optional
 

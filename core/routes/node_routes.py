@@ -4,6 +4,7 @@ from core.broadcast import broadcast_data, broadcast_stats
 from core.auth import ensure_serializable
 # Auto-extracted from meshtastic_dashboard.py
 import asyncio
+import json
 import logging
 import threading
 import time

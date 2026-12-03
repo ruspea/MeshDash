@@ -1,7 +1,7 @@
 import core.globals as g
 from core.c2 import send_system_message, send_system_message_sync
 from core.broadcast import broadcast_data, broadcast_stats, broadcast_stats_for_slot, _resolve_slot_id_for_interface
-from core.sync import _perform_background_sync_for_slot
+from core.sync import _perform_background_sync_for_slot, perform_background_sync
 # Auto-extracted from meshtastic_dashboard.py
 import datetime
 from core.routes.schemas import NodeSlot

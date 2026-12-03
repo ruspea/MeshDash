@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 @router.get("/api/c2/status")
 async def c2_status(user: User = Depends(get_current_active_user)):
-    return c2_activity.get_snapshot()
+    return g.c2_activity.get_snapshot()
 
 
 @router.get("/c2_status", response_class=HTMLResponse)
@@ -59,12 +59,12 @@ async def get_plugin_logs(plugin_id: str, user: User = Depends(get_current_activ
     """Returns the last _PLUGIN_LOG_MAX_LINES log lines captured from plugin.<plugin_id> logger."""
     if plugin_id not in g.PLUGIN_REGISTRY:
         raise HTTPException(404, f"Plugin '{plugin_id}' not found.")
-    handler = _plugin_log_handlers.get(plugin_id)
+    handler = getattr(g, "_plugin_log_handlers", {}).get(plugin_id)
     lines = handler.get_lines() if handler else []
     return {
         "plugin_id": plugin_id,
         "count": len(lines),
-        "max": _PLUGIN_LOG_MAX_LINES,
+        "max": getattr(g, "_PLUGIN_LOG_MAX_LINES", 250),
         "logs": lines,
     }
 
@@ -74,7 +74,7 @@ async def clear_plugin_logs(plugin_id: str, user: User = Depends(require_admin))
     """Clears the in-memory log buffer for the given plugin."""
     if plugin_id not in g.PLUGIN_REGISTRY:
         raise HTTPException(404, f"Plugin '{plugin_id}' not found.")
-    handler = _plugin_log_handlers.get(plugin_id)
+    handler = getattr(g, "_plugin_log_handlers", {}).get(plugin_id)
     if handler:
         handler.clear()
     return {"status": "success", "message": f"Log buffer cleared for plugin '{plugin_id}'."}

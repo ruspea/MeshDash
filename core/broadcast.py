@@ -1,4 +1,7 @@
 import core.globals as g
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:  # annotations only
+    from core.routes.schemas import NodeSlot  # noqa: F401
 from core.auth import ensure_serializable
 from typing import Dict, Any, List, Optional
 import asyncio

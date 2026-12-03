@@ -1,17 +1,36 @@
 import core.globals as g
 # Auto-extracted from meshtastic_dashboard.py
+import asyncio
+import base64
 import json
 import logging
-from typing import List, Set
+import os
+import re
+import shutil
+import sqlite3
+import statistics
+import time
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Set
+from urllib.parse import urlparse
+
+import httpx
+from sse_starlette.sse import EventSourceResponse
 from fastapi import APIRouter, Request, Response, Depends, HTTPException, File, UploadFile, status
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from core.routes.schemas import User
 from core.auth import verify_csrf, get_current_active_user, require_admin
 from core.carto_basemap import browser_config
-from core.map_utils import _load_maps_config
+from core.map_utils import _load_maps_config, _save_maps_config, _get_mbtiles_conn, _close_mbtiles_conn
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+# These lived in meshtastic_dashboard.py before the routes were split out and
+# were never brought along (every offline-map route raised NameError).
+_EMPTY_TILE = base64.b64decode("R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==")
+_download_state: Dict[str, Any] = {}  # the single active download
+_download_lock = asyncio.Lock()
 
 
 @router.get("/api/map/carto-config.js")
@@ -39,7 +58,7 @@ async def serve_map_tile(z: int, x: int, y: int):
     if not active:
         logging.debug(f"[Tiles] No active mbtiles file configured")
         return Response(content=_EMPTY_TILE, media_type="image/gif")
-    filepath = os.path.join(MAPS_DIR, active)
+    filepath = os.path.join(g.MAPS_DIR, active)
     if not os.path.isfile(filepath):
         logging.debug(f"[Tiles] Active file not found: {filepath}")
         return Response(content=_EMPTY_TILE, media_type="image/gif")
@@ -112,7 +131,7 @@ async def start_map_download(
     # Sanitize
     filename = re.sub(r'[^\w\-.]', '_', filename)
 
-    dest_path = os.path.join(MAPS_DIR, filename)
+    dest_path = os.path.join(g.MAPS_DIR, filename)
 
     # Init download state
     _download_state.clear()
@@ -147,7 +166,7 @@ async def start_map_download(
                     # Check disk space
                     if total > 0:
                         try:
-                            disk_stat = shutil.disk_usage(MAPS_DIR)
+                            disk_stat = shutil.disk_usage(g.MAPS_DIR)
                             if disk_stat.free < total * 1.1:
                                 _download_state["status"] = "error"
                                 _download_state["error"] = "Insufficient disk space"
@@ -253,15 +272,15 @@ async def debug_map_tiles():
     active = cfg.get("active_file")
     result = {
         "active_file": active,
-        "maps_dir": MAPS_DIR,
-        "config_file": MAPS_CONFIG_FILE,
+        "maps_dir": g.MAPS_DIR,
+        "config_file": g.MAPS_CONFIG_FILE,
     }
     
     if not active:
         result["error"] = "No active mbtiles file configured"
         return result
     
-    filepath = os.path.join(MAPS_DIR, active)
+    filepath = os.path.join(g.MAPS_DIR, active)
     result["filepath"] = filepath
     result["file_exists"] = os.path.isfile(filepath)
     
@@ -328,10 +347,10 @@ async def list_map_files(user: User = Depends(get_current_active_user)):
     active = cfg.get("active_file")
     files = []
     try:
-        for fname in sorted(os.listdir(MAPS_DIR)):
+        for fname in sorted(os.listdir(g.MAPS_DIR)):
             if not fname.endswith(".mbtiles"):
                 continue
-            fpath = os.path.join(MAPS_DIR, fname)
+            fpath = os.path.join(g.MAPS_DIR, fname)
             stat = os.stat(fpath)
             files.append({
                 "filename": fname,
@@ -351,7 +370,7 @@ async def activate_map_file(
     user: User = Depends(require_admin),
 ):
     """Set a specific MBTiles file as the active tile source."""
-    filepath = os.path.join(MAPS_DIR, filename)
+    filepath = os.path.join(g.MAPS_DIR, filename)
     if not os.path.isfile(filepath) or not filename.endswith(".mbtiles"):
         raise HTTPException(404, "File not found")
     # Validate it's a valid MBTiles file
@@ -370,7 +389,7 @@ async def activate_map_file(
     cfg = _load_maps_config()
     old_active = cfg.get("active_file")
     if old_active and old_active != filename:
-        _close_mbtiles_conn(os.path.join(MAPS_DIR, old_active))
+        _close_mbtiles_conn(os.path.join(g.MAPS_DIR, old_active))
     cfg["active_file"] = filename
     _save_maps_config(cfg)
     return {"status": "activated", "filename": filename}
@@ -382,7 +401,7 @@ async def delete_map_file(
     user: User = Depends(require_admin),
 ):
     """Delete an MBTiles file."""
-    filepath = os.path.join(MAPS_DIR, filename)
+    filepath = os.path.join(g.MAPS_DIR, filename)
     if not os.path.isfile(filepath) or not filename.endswith(".mbtiles"):
         raise HTTPException(404, "File not found")
     # Close cached connection
@@ -407,7 +426,7 @@ async def upload_mbtiles(
     if not file.filename or not file.filename.endswith(".mbtiles"):
         raise HTTPException(400, "File must have .mbtiles extension")
     filename = re.sub(r'[^\w\-.]', '_', file.filename)
-    dest_path = os.path.join(MAPS_DIR, filename)
+    dest_path = os.path.join(g.MAPS_DIR, filename)
     tmp_path = dest_path + ".part"
     try:
         total = 0
@@ -438,7 +457,7 @@ async def upload_mbtiles(
         os.rename(tmp_path, dest_path)
         # Auto-activate if it's the only file
         cfg = _load_maps_config()
-        mbtiles_files = [f for f in os.listdir(MAPS_DIR) if f.endswith(".mbtiles")]
+        mbtiles_files = [f for f in os.listdir(g.MAPS_DIR) if f.endswith(".mbtiles")]
         if len(mbtiles_files) == 1 or not cfg.get("active_file"):
             cfg["active_file"] = filename
             _save_maps_config(cfg)
@@ -466,7 +485,7 @@ async def map_status():
     active = cfg.get("active_file")
     has_file = False
     if active:
-        has_file = os.path.isfile(os.path.join(MAPS_DIR, active))
+        has_file = os.path.isfile(os.path.join(g.MAPS_DIR, active))
         if not has_file:
             active = None
     return {"active_file": active, "available": has_file}

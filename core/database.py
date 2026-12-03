@@ -656,6 +656,7 @@ class DatabaseManager:
                         )
                         # SSE broadcast happens outside this transaction  no deadlock risk
                         if g.main_event_loop:
+                            from core.broadcast import broadcast_data
                             asyncio.run_coroutine_threadsafe(
                                 broadcast_data({
                                     "event": "message_status_update",

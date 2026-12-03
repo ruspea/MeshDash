@@ -15,6 +15,9 @@ from fastapi import APIRouter, Request, Depends, HTTPException, Form, File, Uplo
 from fastapi.responses import JSONResponse, HTMLResponse, RedirectResponse, FileResponse
 from core.routes.schemas import User, ConfigUpdateRequest, SetupWizardPayload
 from core.auth import verify_csrf, get_current_active_user, get_password_hash, create_access_token, _generate_csrf_token, ensure_serializable, PYDANTIC_V2
+from core.auth import verify_password, verify_preauth_token, verify_totp_code, generate_backup_codes
+import io
+import time
 from core.middleware import _require_admin
 
 ROLE_LABELS = {0: "Admin", 1: "Operator", 2: "Spectator"}

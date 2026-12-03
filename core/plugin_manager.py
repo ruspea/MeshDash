@@ -2,6 +2,7 @@
 # Extracted from meshtastic_dashboard.py — plugin loading, lifecycle, watchdog, recovery
 
 import asyncio
+import core.globals as g
 import importlib.util
 import json
 import logging

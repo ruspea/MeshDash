@@ -46,6 +46,7 @@ import logging
 import math
 import os
 from core.connections import ConnectionState
+import core.globals as g
 import random
 import ssl
 import string
@@ -806,6 +807,7 @@ class MQTTConnectionManager:
         # Broadcast so frontend immediately knows our identity
         if g.main_event_loop:
             try:
+                from core.broadcast import broadcast_data
                 asyncio.run_coroutine_threadsafe(
                     broadcast_data({"event": "local_node_info", "data": md.local_node_info}, slot_id=self.slot_id),
                     g.main_event_loop,

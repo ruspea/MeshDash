@@ -1069,6 +1069,7 @@ C2_PARAM_LIMITS: Dict[str, Dict[str, int]] = {
 _c2_logger = logging.getLogger("c2_bridge")
 
 c2_activity = C2ActivityLogger()
+_g.c2_activity = c2_activity
 
 
 # ── Lifespan — Startup / Shutdown ──
