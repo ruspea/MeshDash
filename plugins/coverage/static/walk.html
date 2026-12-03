@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a1018">
+<title>Walk test · MeshDash</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+<style>
+:root{--bg:#0a1018;--bg2:#111a28;--bd:#284058;--txt:#c8d8e8;--txt3:#88a0b8;--acc:#00c8f5;--ok:#00e87a;--err:#ff3050}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,sans-serif}
+#map{position:fixed;inset:0}
+.osm-dark{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.6)}
+.panel{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:1000;background:rgba(13,21,32,.94);border:1px solid var(--bd);border-radius:16px;padding:14px;backdrop-filter:blur(8px)}
+.big{font-size:34px;font-weight:800;font-family:ui-monospace,Menlo,monospace}
+.row{display:flex;gap:10px;align-items:center}
+.grow{flex:1}
+select,input,button{width:100%;padding:12px;border-radius:12px;border:1px solid var(--bd);background:var(--bg2);color:var(--txt);font-size:16px}
+button.go{background:var(--acc);color:#03121c;font-weight:700;border-color:var(--acc)}
+button.stop{background:var(--err);color:#fff;font-weight:700;border-color:var(--err)}
+.sub{font-size:12.5px;color:var(--txt3)}
+.dotv{width:14px;height:14px;border-radius:50%;display:inline-block}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="panel" id="panel">
+  <div id="setup">
+    <div style="font-weight:700;font-size:17px;margin-bottom:6px">Walk test</div>
+    <div class="sub" style="margin-bottom:10px">Carry the node you pick. Keep this page open; every packet MeshDash hears from it lands where you were standing.</div>
+    <select id="node"><option>Loading nodes…</option></select>
+    <input id="label" placeholder="Name this walk (optional)" style="margin-top:8px">
+    <button class="go" id="start" style="margin-top:10px">Start walking</button>
+    <div class="sub" id="warn" style="margin-top:8px"></div>
+  </div>
+  <div id="live" style="display:none">
+    <div class="row"><div class="grow"><div class="sub">Last heard</div><div class="big" id="snr">—</div><div class="sub" id="ago">waiting for the first packet…</div></div>
+      <div style="text-align:right"><div class="sub">Packets</div><div class="big" id="cnt">0</div><div class="sub" id="dist">0 m walked</div></div></div>
+    <div class="row" style="margin-top:10px"><button id="ping" class="grow">Ask node to reply</button><button class="stop grow" id="stop">Finish</button></div>
+    <div class="sub" id="msg" style="margin-top:6px">GPS: <span id="gps">starting…</span></div>
+  </div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+<script>
+(function(){
+const API = '/api/plugins/coverage';
+const csrf = () => { const m = document.cookie.match(/(?:^|; )csrf-token=([^;]+)/); return m ? decodeURIComponent(m[1]) : ''; };
+const api = async (u, o = {}) => { o.headers = Object.assign({'Content-Type': 'application/json', 'X-CSRF-Token': window._csrfToken || csrf()}, o.headers || {}); o.credentials = 'include';
+  const r = await fetch(API + u, o); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.detail || 'HTTP ' + r.status); return j; };
+const col = snr => snr == null ? '#88a0b8' : snr > 0 ? '#00e87a' : snr > -6 ? '#ffd000' : snr > -12 ? '#ff8a00' : '#ff3050';
+const map = L.map('map', {zoomControl: false}).setView([20, 0], 2);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, className: 'osm-dark', referrerPolicy: 'strict-origin-when-cross-origin', attribution: '&copy; OpenStreetMap'}).addTo(map);
+const me = L.circleMarker([0, 0], {radius: 8, color: '#fff', weight: 3, fillColor: '#00c8f5', fillOpacity: 1});
+const path = L.polyline([], {color: '#88a0b8', weight: 3, opacity: .7}).addTo(map);
+const dots = L.layerGroup().addTo(map);
+let session = null, watch = null, buf = [], packets = 0, lastHeardTs = null, first = true, dist = 0, last = null, wakeLock = null;
+
+if (!window.isSecureContext) document.getElementById('warn').textContent = 'Location needs a secure (https) address — open MeshDash through its https link on your phone.';
+api('/nodes').then(ns => { document.getElementById('node').innerHTML = ns.map(n => `<option value="${n.id}">${(n.short ? n.short + ' · ' : '') + n.name.replace(/</g, '&lt;')}</option>`).join(''); })
+  .catch(e => document.getElementById('warn').textContent = e.message + ' — sign in to MeshDash on this phone first.');
+
+function hav(a, b) { const R = 6371000, p1 = a[0] * Math.PI / 180, p2 = b[0] * Math.PI / 180, dp = p2 - p1, dl = (b[1] - a[1]) * Math.PI / 180;
+  const x = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); }
+
+async function flush() {
+  if (!session) return;
+  const pts = buf.splice(0, buf.length);
+  try {
+    const r = await api(`/walk/${session}/track`, {method: 'POST', body: JSON.stringify({points: pts})});
+    if (r.packets > packets) {
+      packets = r.packets; document.getElementById('cnt').textContent = packets;
+      if (r.last) { lastHeardTs = r.last.ts; document.getElementById('snr').textContent = (r.last.snr != null ? r.last.snr.toFixed(1) : '?') + ' dB';
+        document.getElementById('snr').style.color = col(r.last.snr); if (last) L.circleMarker(last, {radius: 7, color: '#0a1018', weight: 1, fillColor: col(r.last.snr), fillOpacity: 1}).addTo(dots);
+        if (navigator.vibrate) navigator.vibrate(40); }
+    }
+  } catch (e) { buf.unshift(...pts); document.getElementById('msg').textContent = 'Saving… (' + e.message + ')'; }
+  if (lastHeardTs) document.getElementById('ago').textContent = Math.round(Date.now() / 1000 - lastHeardTs) + ' s ago';
+}
+document.getElementById('start').onclick = async () => {
+  try {
+    const r = await api('/walk/start', {method: 'POST', body: JSON.stringify({node: document.getElementById('node').value, label: document.getElementById('label').value || 'Walk'})});
+    session = r.session;
+  } catch (e) { document.getElementById('warn').textContent = e.message; return; }
+  document.getElementById('setup').style.display = 'none'; document.getElementById('live').style.display = '';
+  try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  watch = navigator.geolocation.watchPosition(p => {
+    const ll = [p.coords.latitude, p.coords.longitude];
+    if (last) dist += hav(last, ll); last = ll;
+    buf.push({lat: ll[0], lon: ll[1], acc: p.coords.accuracy, ts: Date.now() / 1000});
+    me.setLatLng(ll).addTo(map); path.addLatLng(ll);
+    if (first) { map.setView(ll, 16); first = false; }
+    document.getElementById('gps').textContent = '±' + Math.round(p.coords.accuracy) + ' m';
+    document.getElementById('dist').textContent = (dist > 1000 ? (dist / 1000).toFixed(2) + ' km' : Math.round(dist) + ' m') + ' walked';
+  }, e => { document.getElementById('gps').textContent = e.message; }, {enableHighAccuracy: true, maximumAge: 2000, timeout: 20000});
+  setInterval(flush, 5000);
+};
+document.getElementById('ping').onclick = async () => {
+  try { await api(`/walk/${session}/ping`, {method: 'POST', body: '{}'}); document.getElementById('msg').textContent = 'Asked the node to reply.'; }
+  catch (e) { document.getElementById('msg').textContent = e.message; }
+};
+document.getElementById('stop').onclick = async () => {
+  if (!confirm('Finish this walk?')) return;
+  if (watch !== null) navigator.geolocation.clearWatch(watch);
+  await flush(); const r = await api(`/walk/${session}/stop`, {method: 'POST', body: '{}'});
+  try { wakeLock && wakeLock.release(); } catch (e) {}
+  document.getElementById('live').innerHTML = `<div style="font-weight:700;font-size:17px">Walk saved</div><div class="sub">${r.summary.packets} packets heard over ${r.distance_m} m${r.summary.best_snr != null ? `, best ${r.summary.best_snr} dB, worst ${r.summary.worst_snr} dB` : ''}. Open Coverage in MeshDash to see it on the map.</div>`;
+  session = null;
+};
+})();
+</script>
+</body>
+</html>

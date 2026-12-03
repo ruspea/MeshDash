@@ -122,7 +122,55 @@ def _bump_view(token: str):
 # Node data helpers
 # ---------------------------------------------------------------------------
 
-def _get_nodes(slot_id: str) -> List[dict]:
+def _public_view(slot_id: str, nodes: List[dict]) -> List[dict]:
+    """What a stranger may see: MeshDash's privacy rules (blurred, delayed,
+    home zones, per-node modes). Older panels without the privacy engine
+    fall back to ~1 km rounding and short names only."""
+    slot = _node_registry.get(slot_id)
+    raw = dict(getattr(getattr(slot, "meshtastic_data", None), "nodes", {}) or {}) if slot else {}
+    try:
+        from core import privacy as _privacy
+        if not _privacy.get_settings().get("enabled", True):
+            return []
+        proj = _privacy.project_nodes_dict(raw, "public")
+    except Exception:
+        proj = None
+    out = []
+    for n in nodes:
+        n = dict(n)
+        if proj is not None:
+            p = proj.get(n["node_id"])
+            if p is None:
+                continue
+            n["lat"], n["lon"] = p.get("latitude"), p.get("longitude")
+            n["accuracy_m"] = p.get("position_accuracy_m")
+            n["long_name"] = p.get("long_name") or p.get("short_name") or n["short_name"]
+            n["battery"] = p.get("battery_level")
+            if p.get("lastHeard"):
+                n["last_heard"] = p["lastHeard"]
+                n["age_s"] = time.time() - p["lastHeard"]
+                n["online"] = (time.time() - p["lastHeard"]) < 3600 + 1800
+        else:
+            if n.get("lat") is not None and n.get("lon") is not None:
+                n["lat"], n["lon"] = round(float(n["lat"]), 2), round(float(n["lon"]), 2)
+                n["accuracy_m"] = 1100
+            n["long_name"] = n["short_name"]
+        n["has_gps"] = bool(n.get("lat") and n.get("lon"))
+        n.pop("is_local", None)
+        if n.get("snr") is not None:
+            n["snr"] = round(float(n["snr"]))
+        n.pop("rssi", None)
+        out.append(n)
+    return out
+
+
+def _get_nodes(slot_id: str, public: bool = False) -> List[dict]:
+    """Return all nodes for a slot as list of plain dicts (public=True: privacy view)."""
+    nodes = _get_nodes_raw(slot_id)
+    return _public_view(slot_id, nodes) if public else nodes
+
+
+def _get_nodes_raw(slot_id: str) -> List[dict]:
     """Return all nodes for a slot as list of plain dicts."""
     slot = _node_registry.get(slot_id)
     if not slot:
@@ -306,7 +354,7 @@ async def preview_data(slot_id: str, type: str = "stats", config: str = "{}"):
         cfg = json.loads(config)
     except Exception:
         cfg = {}
-    nodes = _get_nodes(slot_id)
+    nodes = _get_nodes(slot_id, public=True)  # preview = exactly what gets published
     filtered = _filter_nodes(nodes, cfg)
     return _build_data_payload(type, filtered, cfg)
 
@@ -386,7 +434,7 @@ async def render_widget(token: str, request: Request):
 
     _bump_view(token)
 
-    nodes   = _get_nodes(w["slot_id"])
+    nodes   = _get_nodes(w["slot_id"], public=True)
     cfg     = w["config"]
     filtered = _filter_nodes(nodes, cfg)
     data    = _build_data_payload(w["type"], filtered, cfg)
@@ -411,7 +459,7 @@ async def widget_data_api(token: str):
     w = _get_widget(token)
     if not w:
         raise HTTPException(404, "Widget not found")
-    nodes    = _get_nodes(w["slot_id"])
+    nodes    = _get_nodes(w["slot_id"], public=True)
     filtered = _filter_nodes(nodes, w["config"])
     return _build_data_payload(w["type"], filtered, w["config"])
 
@@ -457,6 +505,7 @@ def _base_html(title: str, theme: str, body: str, head_extra: str = "", refresh_
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{_esc(title)}</title>
+<script>window._e=function(s){{return String(s==null?'':s).replace(/[&<>"']/g,function(c){{return {{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}}[c];}});}};</script>
 {head_extra}
 <style>
 *{{box-sizing:border-box;margin:0;padding:0;}}
@@ -626,7 +675,7 @@ def _render_map(data, cfg, title, theme, refresh_s, data_url, token):
                    '#4363d8','#46f0f0','#f032e6','#bcf60c'];
   const colors  = {{}};
   let colorIdx  = 0;
-  let map, markers = {{}};
+  let map, markers = {{}}, circles = {{}};
 
   function _color(nid) {{
     if (!colors[nid]) colors[nid] = PALETTE[colorIdx++ % PALETTE.length];
@@ -650,10 +699,14 @@ def _render_map(data, cfg, title, theme, refresh_s, data_url, token):
       if (!n.has_gps) return;
       seen.add(n.node_id);
       const col = _color(n.node_id);
-      const tip = `<b style="color:${{col}}">${{n.long_name}}</b><br><span style="font-size:9px;color:#8aa0b8;">${{n.node_id}}</span><br>` +
+      const tip = `<b style="color:${{col}}">${{_e(n.long_name)}}</b><br><span style="font-size:9px;color:#8aa0b8;">${{_e(n.node_id)}}</span><br>` +
         (n.battery != null ? `🔋 ${{n.battery}}%&nbsp; ` : '') +
         (n.snr != null ? `SNR ${{n.snr.toFixed(1)}}dB&nbsp; ` : '') +
         `<br><span style="font-size:8px;color:#4a6a88;">${{_ago(n.age_s)}}</span>`;
+      if (n.accuracy_m > 120) {{
+        if (circles[n.node_id]) {{ circles[n.node_id].setLatLng([n.lat, n.lon]).setRadius(n.accuracy_m); }}
+        else {{ circles[n.node_id] = L.circle([n.lat, n.lon], {{radius:n.accuracy_m, color:col, weight:1, opacity:.5, fillOpacity:.06, interactive:false}}).addTo(map); }}
+      }}
       if (markers[n.node_id]) {{
         markers[n.node_id].setLatLng([n.lat, n.lon]);
         markers[n.node_id].setIcon(_icon(n, col));
@@ -667,7 +720,7 @@ def _render_map(data, cfg, title, theme, refresh_s, data_url, token):
     }});
     // Remove gone nodes
     Object.keys(markers).forEach(nid => {{
-      if (!seen.has(nid)) {{ map.removeLayer(markers[nid]); delete markers[nid]; }}
+      if (!seen.has(nid)) {{ map.removeLayer(markers[nid]); delete markers[nid]; if (circles[nid]) {{ map.removeLayer(circles[nid]); delete circles[nid]; }} }}
     }});
     const cnt = document.getElementById('map-count');
     if (cnt) cnt.textContent = `${{seen.size}} node${{seen.size!==1?'s':''}} plotted`;
@@ -829,7 +882,7 @@ function _nlRow(n) {{
   const ago_s   = n.age_s;
   const ago     = ago_s==null?'—':ago_s<60?ago_s+'s':ago_s<3600?Math.floor(ago_s/60)+'m':Math.floor(ago_s/3600)+'h';
   return `<tr>
-    <td style="padding:7px 10px;"><div style="font-weight:700;color:var(--txt)">${{n.long_name}}</div><div style="font-size:8px;color:var(--txt3)">${{n.node_id}}</div></td>
+    <td style="padding:7px 10px;"><div style="font-weight:700;color:var(--txt)">${{_e(n.long_name)}}</div><div style="font-size:8px;color:var(--txt3)">${{_e(n.node_id)}}</div></td>
     <td style="padding:7px 8px;text-align:center;">${{dot}} <span style="font-size:9px;color:${{online?'var(--ok)':'var(--txt3)'}}">${{online?'ONLINE':'OFFLINE'}}</span></td>
     <td style="padding:7px 8px;text-align:center;">${{bat}}</td>
     <td style="padding:7px 8px;text-align:center;">${{snr}}</td>
@@ -908,7 +961,7 @@ function _sigBar(n) {{
   const pct = Math.min(100, Math.max(0, (snr + 20) * 3.3));
   return `<div style="margin-bottom:10px;">
     <div style="display:flex;justify-content:space-between;font-size:9px;margin-bottom:3px;">
-      <span style="color:var(--txt);font-weight:700;">${{n.long_name}}</span>
+      <span style="color:var(--txt);font-weight:700;">${{_e(n.long_name)}}</span>
       <span style="color:${{col}};font-weight:bold;">${{snr.toFixed(1)}} dB</span>
     </div>
     <div style="background:var(--bd);border-radius:2px;height:6px;overflow:hidden;">
@@ -979,7 +1032,7 @@ function _actRow(n) {{
   return `<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--bd);">
     <div style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:${{col}};${{online?'box-shadow:0 0 5px var(--ok)':''}}"></div>
     <div style="flex:1;overflow:hidden;">
-      <div style="font-weight:700;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${{n.long_name}}</div>
+      <div style="font-weight:700;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${{_e(n.long_name)}}</div>
       <div style="font-size:8px;color:var(--txt3);">${{role}}${{bat}}</div>
     </div>
     <div style="font-size:9px;color:${{col}};white-space:nowrap;flex-shrink:0;">${{ago}} ago</div>
@@ -1065,7 +1118,7 @@ def _render_nodecard(data, cfg, title, theme, refresh_s, data_url):
       </div>
 
       <!-- GPS -->
-      {f'<div style="background:var(--bg2);border:1px solid var(--bd);border-radius:4px;padding:10px;font-size:9px;color:var(--txt2);text-align:center;"><span style="color:var(--warn)">GPS</span> {n["lat"]:.5f}, {n["lon"]:.5f}</div>' if n.get("has_gps") and n.get("lat") else ""}
+      {f'<div style="background:var(--bg2);border:1px solid var(--bd);border-radius:4px;padding:10px;font-size:9px;color:var(--txt2);text-align:center;"><span style="color:var(--warn)">GPS</span> {n["lat"]:.4f}, {n["lon"]:.4f}' + (f' <span style="color:var(--txt3)">(±{n["accuracy_m"]} m)</span>' if n.get("accuracy_m") else '') + '</div>' if n.get("has_gps") and n.get("lat") else ""}
 
       <!-- Last heard -->
       <div style="text-align:center;margin-top:10px;font-size:9px;color:var(--txt3);">
@@ -1104,7 +1157,7 @@ async def preview_html(slot_id: str, type: str = "stats", config: str = "{}"):
         cfg = json.loads(config)
     except Exception:
         cfg = {}
-    nodes    = _get_nodes(slot_id)
+    nodes    = _get_nodes(slot_id, public=True)  # preview = exactly what gets published
     filtered = _filter_nodes(nodes, cfg)
     data     = _build_data_payload(type, filtered, cfg)
     theme    = cfg.get("theme", "dark")

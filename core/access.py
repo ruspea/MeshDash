@@ -102,6 +102,20 @@ def register_plugin_public_paths(pid: str, router_prefix: str, patterns: List[st
         _plugin_public.pop(pid, None)
 
 
+_geo_pages: set = set()
+
+
+def register_plugin_geolocation(static_prefix: str, pages: List[str]) -> None:
+    """Pages a plugin declares (manifest "geolocation_pages") may ask for location."""
+    for p in pages or []:
+        if isinstance(p, str) and p.startswith("/") and ".." not in p:
+            _geo_pages.add(static_prefix.rstrip("/") + p)
+
+
+def geolocation_allowed(path: str) -> bool:
+    return path in _geo_pages
+
+
 def _plugin_public_match(path: str) -> bool:
     for prefix, patterns in _plugin_public.values():
         if path.startswith(prefix + "/"):
@@ -359,7 +373,9 @@ async def resolve_request_user(request: Request) -> Optional[User]:
 def header_authenticated(request: Request) -> bool:
     """True when the caller authenticated with a header (no ambient cookie).
     Header credentials cannot be forged cross-site, so CSRF does not apply."""
-    return getattr(request.state, "auth_via", None) in ("token", "bearer_jwt")
+    # "c2": the remote-access bridge's own server-minted cookie, sent only by the
+    # panel's internal HTTP client — never by a browser, so nothing to forge.
+    return getattr(request.state, "auth_via", None) in ("token", "bearer_jwt", "c2")
 
 
 # ── Permission checks ─────────────────────────────────────────────────────

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coverage</title>
+<link rel="stylesheet" href="/static/css/plugin.css">
+<link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--txt);font-family:var(--sans);font-size:12.5px;height:100%}
+.wrap{display:grid;grid-template-columns:360px 1fr;height:100vh}
+@media(max-width:900px){.wrap{grid-template-columns:1fr;grid-template-rows:auto 60vh;height:auto}}
+.side{overflow:auto;border-right:1px solid var(--bd2);background:var(--bg1)}
+.sec{padding:12px 14px;border-bottom:1px solid var(--bd)}
+.sec h2{font-family:var(--mono);font-size:11px;letter-spacing:1px;margin:0 0 8px;color:var(--txt2);text-transform:uppercase;display:flex;align-items:center;gap:8px}
+.sub{font-size:11px;color:var(--txt3);line-height:1.45}
+#map{height:100%;min-height:400px}
+.osm-dark{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.6)}
+.stat{display:flex;justify-content:space-between;padding:4px 0;font-size:12px}
+.stat b{font-family:var(--mono)}
+.item{padding:8px;border:1px solid var(--bd);border-radius:6px;margin-top:6px;cursor:pointer}
+.item:hover,.item.sel{border-color:var(--acc);background:var(--acc-dim)}
+.inp{width:100%}
+.row{display:flex;gap:6px}.row>*{flex:1}
+.lg{display:flex;gap:10px;flex-wrap:wrap;font-size:10.5px;color:var(--txt3);margin-top:6px}
+.lg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="side">
+    <div class="sec"><h2><i class="fas fa-map-location-dot" style="color:var(--acc)"></i> Coverage</h2>
+      <div class="sub">Lines show nodes your radio heard <b>directly</b> (no hops), coloured by signal.</div>
+      <div class="row" style="margin-top:8px"><select class="inp" id="days"><option value="1">last day</option><option value="7" selected>last week</option><option value="30">last month</option></select></div>
+      <div id="radios" style="margin-top:8px"></div>
+      <div class="lg"><span><i style="background:#00e87a"></i>strong (&gt; 0 dB)</span><span><i style="background:#ffd000"></i>ok</span><span><i style="background:#ff8a00"></i>weak</span><span><i style="background:#ff3050"></i>edge (&lt; −12 dB)</span></div></div>
+    <div class="sec"><h2><i class="fas fa-person-walking"></i> Walk test</h2>
+      <div class="sub">Carry a node, open the walk page on your phone, and walk. Every packet heard becomes a dot at the spot you were standing.</div>
+      <a class="btn btn-acc" href="/static/plugins/coverage/walk.html" target="_blank" rel="noopener" style="margin-top:8px;display:inline-block">OPEN ON PHONE ↗</a>
+      <div id="walks"></div></div>
+    <div class="sec"><h2><i class="fas fa-tower-cell"></i> Where should a repeater go?</h2>
+      <div class="sub">Uses real terrain heights and line-of-sight (earth curvature + Fresnel zone) to find high points that can see the nodes your radio struggles with — and your gateway.</div>
+      <div class="row" style="margin-top:8px"><label class="sub">Mast height (m)<input class="inp mono" id="mast" type="number" value="6"></label><label class="sub">Max range (km)<input class="inp mono" id="rng" type="number" value="15"></label></div>
+      <button class="btn btn-acc" id="analyse" style="margin-top:8px">FIND SITES</button>
+      <div id="sites" class="sub" style="margin-top:8px"></div></div>
+  </div>
+  <div id="map"></div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+<script>
+(function(){
+const API = '/api/plugins/coverage';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const api = async (u, o = {}) => { o.headers = Object.assign({'Content-Type': 'application/json'}, o.headers || {}); o.credentials = 'include';
+  const r = await fetch(API + u, o); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.detail || 'HTTP ' + r.status); return j; };
+const col = snr => snr == null ? '#88a0b8' : snr > 0 ? '#00e87a' : snr > -6 ? '#ffd000' : snr > -12 ? '#ff8a00' : '#ff3050';
+const map = L.map('map').setView([20, 0], 2);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, className: 'osm-dark', referrerPolicy: 'strict-origin-when-cross-origin',
+  attribution: '&copy; OpenStreetMap'}).addTo(map);
+const covL = L.layerGroup().addTo(map), walkL = L.layerGroup().addTo(map), siteL = L.layerGroup().addTo(map);
+let fitted = false, selWalk = null;
+
+async function loadCoverage() {
+  const c = await api('/coverage?days=' + document.getElementById('days').value);
+  covL.clearLayers(); const pts = [];
+  c.radios.forEach(r => { if (r.gateway) { L.circleMarker(r.gateway, {radius: 8, color: '#fff', weight: 2, fillColor: '#00c8f5', fillOpacity: 1}).bindTooltip('Your radio: ' + esc(r.label)).addTo(covL); pts.push(r.gateway); } });
+  c.links.forEach(l => {
+    const gw = (c.radios.find(r => r.radio === l.radio) || {}).gateway;
+    if (gw) L.polyline([gw, [l.lat, l.lon]], {color: col(l.snr_median), weight: 1.5, opacity: .55}).addTo(covL);
+    L.circleMarker([l.lat, l.lon], {radius: 5, color: '#0a1018', weight: 1, fillColor: col(l.snr_median), fillOpacity: .95})
+      .bindPopup(`<b>${esc(l.name)}</b><br>heard directly ${l.packets}×<br>median SNR ${l.snr_median} dB (best ${l.snr_best})${l.distance_km != null ? '<br>' + l.distance_km + ' km away' : ''}`).addTo(covL);
+    pts.push([l.lat, l.lon]);
+  });
+  document.getElementById('radios').innerHTML = c.radios.map(r => `<div class="stat"><span>${esc(r.label)}</span><b>${r.direct_nodes} direct · ${r.farthest_km != null ? r.farthest_km + ' km max' : '—'}</b></div>`).join('')
+    || '<div class="sub">No RF radio data yet.</div>';
+  if (!fitted && pts.length) { map.fitBounds(pts, {padding: [30, 30], maxZoom: 13}); fitted = true; }
+}
+async function loadWalks() {
+  const w = await api('/walk');
+  document.getElementById('walks').innerHTML = w.map(s => `<div class="item ${selWalk === s.id ? 'sel' : ''}" data-w="${s.id}"><b>${esc(s.label)}</b> <span class="sub">${new Date(s.started * 1000).toLocaleString()}</span><br>
+    <span class="sub">${s.points} positions · ${s.packets} packets${s.ended ? '' : ' · <b style="color:var(--ok)">in progress</b>'}</span></div>`).join('') || '<div class="sub" style="margin-top:6px">No walks yet.</div>';
+}
+async function showWalk(id) {
+  selWalk = id; loadWalks(); walkL.clearLayers();
+  const r = await api('/walk/' + id);
+  if (r.track.length > 1) L.polyline(r.track.map(t => [t.lat, t.lon]), {color: '#88a0b8', weight: 2, opacity: .6, dashArray: '4 4'}).addTo(walkL);
+  r.gaps.forEach(g => L.circleMarker([g.lat, g.lon], {radius: 3, color: '#556', weight: 0, fillColor: '#556', fillOpacity: .7}).addTo(walkL));
+  r.heard.forEach(h => L.circleMarker([h.lat, h.lon], {radius: 6, color: '#0a1018', weight: 1, fillColor: col(h.snr), fillOpacity: 1})
+    .bindTooltip(`SNR ${h.snr ?? '?'} dB${h.hops ? ' · ' + h.hops + ' hop(s)' : ' · direct'}`).addTo(walkL));
+  const b = r.track.map(t => [t.lat, t.lon]); if (b.length) map.fitBounds(b, {padding: [40, 40], maxZoom: 17});
+}
+async function loadSites() {
+  const s = await api('/sites'); const box = document.getElementById('sites'); siteL.clearLayers();
+  if (s.status === 'running') { box.textContent = 'Working it out — fetching terrain and checking line of sight…'; setTimeout(loadSites, 3000); return; }
+  if (s.status === 'error') { box.innerHTML = `<span style="color:var(--err)">${esc(s.error)}</span>`; return; }
+  const r = s.result; if (!r) { box.textContent = ''; return; }
+  box.innerHTML = `${r.poorly_served} poorly served node(s) considered · ${r.band_mhz} MHz · ${r.sites.length} suggestion(s)${r.still_unserved ? ` · ${r.still_unserved} still out of reach` : ''}` +
+    r.sites.map((x, i) => `<div class="item" data-s="${i}"><b>#${i + 1}</b> ${x.elev} m high · serves <b>${x.serves.length}</b> node(s) · backhaul <b>${x.backhaul}</b><br><span class="mono">${x.lat.toFixed(5)}, ${x.lon.toFixed(5)}</span> · ${x.gw_km} km from your radio</div>`).join('');
+  const gw = [r.gateway.lat, r.gateway.lon];
+  r.sites.forEach((x, i) => {
+    L.marker([x.lat, x.lon], {icon: L.divIcon({className: '', html: `<div style="background:#b060ff;color:#fff;border-radius:50%;width:24px;height:24px;display:grid;place-items:center;font-weight:800;border:2px solid #fff">${i + 1}</div>`, iconSize: [24, 24]})})
+      .bindPopup(`<b>Site #${i + 1}</b><br>${x.elev} m above sea level (${x.prominence >= 0 ? '+' : ''}${x.prominence} m above surroundings)<br>Backhaul to your radio: ${x.backhaul}<br>Would serve: ${x.serves.map(s => esc(s.name)).join(', ')}`).addTo(siteL);
+    if (x.backhaul !== 'none') L.polyline([[x.lat, x.lon], gw], {color: '#b060ff', weight: 2, dashArray: '6 4'}).addTo(siteL);
+    x.serves.forEach(s => L.polyline([[x.lat, x.lon], [s.lat, s.lon]], {color: '#b060ff', weight: 1, opacity: .45}).addTo(siteL));
+  });
+}
+document.getElementById('days').onchange = loadCoverage;
+document.getElementById('walks').addEventListener('click', e => { const it = e.target.closest('[data-w]'); if (it) showWalk(it.dataset.w); });
+document.getElementById('sites').addEventListener('click', async e => { const it = e.target.closest('[data-s]'); if (!it) return; const r = (await api('/sites')).result; const x = r.sites[Number(it.dataset.s)]; map.setView([x.lat, x.lon], 13); });
+document.getElementById('analyse').onclick = async () => {
+  await api('/sites/analyze', {method: 'POST', body: JSON.stringify({mast_m: Number(document.getElementById('mast').value), max_range_km: Number(document.getElementById('rng').value)})});
+  loadSites();
+};
+loadCoverage().catch(e => document.getElementById('radios').textContent = e.message); loadWalks(); loadSites();
+setInterval(() => { loadWalks().catch(() => {}); if (selWalk) showWalk(selWalk).catch(() => {}); }, 15000);
+})();
+</script>
+</body>
+</html>

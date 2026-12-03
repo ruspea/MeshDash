@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Automation Studio</title>
+<link rel="stylesheet" href="/static/css/plugin.css">
+<link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--txt);font-family:var(--sans);font-size:12.5px}
+.wrap{max-width:1400px;margin:0 auto;padding:14px;display:flex;flex-direction:column;gap:14px}
+.hd{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.hd h1{font-size:15px;margin:0;font-family:var(--mono);letter-spacing:2px;color:var(--txt2)}
+.hd .sub{font-size:11px;color:var(--txt3)}
+.mode{margin-left:auto;display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:8px;border:1px solid var(--bd2);background:var(--bg2)}
+.mode.armed{border-color:rgba(255,48,80,.5);background:rgba(255,48,80,.06)}
+.mode b{font-family:var(--mono);font-size:11px;letter-spacing:1px}
+.grid{display:grid;grid-template-columns:minmax(320px,420px) 1fr;gap:14px}
+@media(max-width:1000px){.grid{grid-template-columns:1fr}}
+.card{background:var(--bg2);border:1px solid var(--bd2);border-radius:8px}
+.ch{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--bd)}
+.ct{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--txt2)}
+.cb{padding:12px 14px}
+.rule{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--bd);cursor:pointer}
+.rule:hover,.rule.sel{background:var(--bg3)}
+.rule .nm{font-weight:600;color:var(--txt2)}
+.rule .mt{font-size:10.5px;color:var(--txt3);margin-top:2px}
+.rule .ic{width:26px;height:26px;border-radius:6px;display:grid;place-items:center;background:var(--acc-dim);color:var(--acc);flex-shrink:0}
+.tpl{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.tpl div{border:1px dashed var(--bd2);border-radius:8px;padding:9px;cursor:pointer}
+.tpl div:hover{border-color:var(--acc);background:var(--acc-dim)}
+.tpl b{display:block;color:var(--txt2);font-size:12px}
+.tpl span{font-size:10.5px;color:var(--txt3)}
+label.f{display:block;font-size:10px;color:var(--txt3);text-transform:uppercase;letter-spacing:1px;font-weight:700;margin:10px 0 4px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.row>*{flex:1;min-width:120px}
+.inp,select.inp,textarea.inp{width:100%}
+textarea.inp{min-height:54px;resize:vertical;font-family:var(--mono)}
+.act{border:1px solid var(--bd);border-radius:8px;padding:10px;margin-top:8px;background:var(--bg)}
+.act .x{float:right;cursor:pointer;color:var(--txt3)}
+.hint{font-size:10.5px;color:var(--txt3);margin-top:4px;line-height:1.45}
+.hit{border-left:3px solid var(--acc);padding:6px 10px;margin:6px 0;background:var(--bg);border-radius:0 6px 6px 0}
+.hit .t{font-size:10px;color:var(--txt3);font-family:var(--mono)}
+.hit .s{font-size:11px;color:var(--txt2);margin-top:3px}
+.pill{font-family:var(--mono);font-size:9px;padding:2px 7px;border-radius:10px;border:1px solid var(--bd2);color:var(--txt3);text-transform:uppercase}
+.p-ok{color:var(--ok);border-color:rgba(0,232,122,.35)}.p-warn{color:var(--warn);border-color:rgba(255,168,38,.4)}.p-err{color:var(--err);border-color:rgba(255,48,80,.4)}.p-acc{color:var(--acc);border-color:rgba(0,200,245,.35)}
+.heat{display:grid;grid-template-columns:30px repeat(24,1fr);gap:2px;font-size:9px;color:var(--txt3);font-family:var(--mono)}
+.heat div{height:14px;border-radius:2px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--bg2);border:1px solid var(--acc);color:var(--txt);padding:9px 15px;border-radius:8px;font-size:12px;z-index:9999}
+.empty{padding:16px;color:var(--txt3);font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hd">
+    <h1><i class="fas fa-wand-magic-sparkles" style="color:var(--acc)"></i> AUTOMATION STUDIO</h1>
+    <span class="sub">When this happens on the mesh, do that — with guard rails.</span>
+    <div class="mode" id="mode"><b id="mode-t">PRACTICE MODE</b><span class="sub" id="mode-s">Rules run and are logged. Nothing is sent.</span>
+      <label class="tog"><input type="checkbox" id="armed"><span class="tog-sl"></span></label></div>
+  </div>
+
+  <div class="grid">
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div class="card"><div class="ch"><span class="ct">Rules</span><button class="btn btn-sm btn-acc" id="new" style="margin-left:auto">+ NEW</button>
+          <button class="btn btn-sm" id="imp" title="Bring in your Auto-Reply rules">IMPORT</button></div>
+        <div id="rules"><div class="empty">Loading…</div></div></div>
+      <div class="card"><div class="ch"><span class="ct">Safety</span></div><div class="cb" id="safety"></div></div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div class="card" id="ed-card"><div class="ch"><span class="ct" id="ed-title">Start from a template</span>
+          <span style="margin-left:auto;display:flex;gap:6px" id="ed-btns"></span></div>
+        <div class="cb" id="editor"></div></div>
+      <div class="card"><div class="ch"><span class="ct">What would have happened?</span>
+          <select class="inp" id="t-hours" style="width:110px;margin-left:auto"><option value="6">last 6 h</option><option value="24" selected>last 24 h</option><option value="72">last 3 days</option><option value="168">last week</option></select>
+          <button class="btn btn-sm btn-acc" id="t-run">TEST</button></div>
+        <div class="cb" id="test"><div class="hint">Replays the rule you're editing over real traffic from this radio. Nothing is sent.</div></div></div>
+      <div class="card"><div class="ch"><span class="ct">Activity</span><span class="sub" id="runs-n"></span></div><div class="cb" id="runs" style="max-height:340px;overflow:auto"></div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+const API = '/api/plugins/automations';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast = m => { const d = document.createElement('div'); d.className = 'toast'; d.textContent = m; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); };
+const api = async (u, o = {}) => { o.headers = Object.assign({'Content-Type': 'application/json'}, o.headers || {}); o.credentials = 'include';
+  const r = await fetch(API + u, o); let j = null; try { j = await r.json(); } catch (e) {} if (!r.ok) throw new Error((j && j.detail) || ('HTTP ' + r.status)); return j; };
+const when = t => t ? new Date(t * 1000).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}) : '—';
+const TRIG = {message: ['fa-message', 'Message'], mesh_event: ['fa-bolt', 'Mesh event'], telemetry: ['fa-gauge', 'Telemetry'], zone: ['fa-location-dot', 'Zone'], schedule: ['fa-clock', 'Schedule']};
+const KINDS = {node_new: 'New node heard', node_back: 'Node back after silence', node_quiet: 'Router/favourite went quiet', battery_low: 'Low battery', emergency: 'Possible emergency', radio_down: 'Radio lost', radio_up: 'Radio connected', channel_busy: 'Channel busy'};
+const ACT = {reply: 'Reply', send_message: 'Send message', webhook: 'Webhook', notify: 'Push / panel alert', log_event: 'Log to journal'};
+let rules = [], cur = null, cfg = null, templates = [];
+
+function blank() { return {name: 'New rule', enabled: false, trigger: {type: 'message', scope: 'any', match: 'contains', pattern: ''}, conditions: {}, actions: [{type: 'reply', text: ''}]}; }
+
+function describe(r) {
+  const t = r.trigger;
+  if (t.type === 'message') return (t.match === 'any' ? 'Any message' : `Message ${t.match} “${t.pattern}”`) + (t.scope === 'dm' ? ' (DM)' : t.scope === 'channel' ? ' (channel)' : '');
+  if (t.type === 'mesh_event') return (t.kinds || []).map(k => KINDS[k] || k).join(', ');
+  if (t.type === 'telemetry') return `${t.metric} ${t.op} ${t.value}`;
+  if (t.type === 'zone') return `${t.on} ${t.label || 'zone'} (${t.radius_m} m)`;
+  if (t.type === 'schedule') return t.cron ? `cron ${t.cron}` : `every ${t.every_minutes} min`;
+  return '';
+}
+function renderRules() {
+  const el = document.getElementById('rules');
+  el.innerHTML = rules.map(r => `<div class="rule ${cur && cur.id === r.id ? 'sel' : ''}" data-id="${r.id}">
+    <div class="ic"><i class="fas ${(TRIG[r.trigger.type] || ['fa-circle'])[0]}"></i></div>
+    <div style="flex:1;min-width:0"><div class="nm">${esc(r.name)}</div><div class="mt">${esc(describe(r))} → ${r.actions.map(a => ACT[a.type]).join(', ')}</div>
+      <div class="mt">${r.fires ? `fired ${r.fires}× · last ${when(r.last_fired)}` : 'not fired yet'}${r.source ? ' · imported' : ''}</div></div>
+    <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" data-tg="${r.id}" ${r.enabled ? 'checked' : ''}><span class="tog-sl"></span></label></div>`).join('')
+    || '<div class="empty">No rules yet — pick a template on the right.</div>';
+}
+
+function field(label, html, hint) { return `<label class="f">${label}</label>${html}${hint ? `<div class="hint">${hint}</div>` : ''}`; }
+function sel(id, opts, v) { return `<select class="inp" id="${id}">${opts.map(([k, l]) => `<option value="${k}" ${String(v) === String(k) ? 'selected' : ''}>${l}</option>`).join('')}</select>`; }
+
+function renderEditor() {
+  const ed = document.getElementById('editor'), btns = document.getElementById('ed-btns');
+  if (!cur) {
+    document.getElementById('ed-title').textContent = 'Start from a template'; btns.innerHTML = '';
+    ed.innerHTML = `<div class="tpl">${templates.map(t => `<div data-tpl="${t.key}"><b>${esc(t.title)}</b><span>${esc(t.description)}</span></div>`).join('')}
+      <div data-tpl="__blank"><b>Blank rule</b><span>Build your own from scratch.</span></div></div>`; return;
+  }
+  document.getElementById('ed-title').textContent = cur.id ? 'Edit rule' : 'New rule';
+  btns.innerHTML = `${cur.id ? '<button class="btn btn-sm btn-err" id="del">DELETE</button>' : ''}<button class="btn btn-sm" id="cancel">CLOSE</button><button class="btn btn-sm btn-acc" id="save">SAVE</button>`;
+  const t = cur.trigger, c = cur.conditions || {}, tw = c.time_window || {};
+  let tf = '';
+  if (t.type === 'message') tf = `<div class="row"><div>${field('When the text', sel('t-match', [['any','is anything'],['contains','contains'],['exact','is exactly'],['starts','starts with'],['regex','matches pattern']], t.match))}</div>
+      <div>${field('Text', `<input class="inp" id="t-pattern" value="${esc(t.pattern || '')}" placeholder="ping">`)}</div>
+      <div>${field('Heard', sel('t-scope', [['any','anywhere'],['channel','on a channel'],['dm','as a direct message']], t.scope))}</div>
+      <div>${field('Channels', `<input class="inp" id="t-channels" value="${esc((t.channels || []).join(','))}" placeholder="all">`)}</div></div>`;
+  if (t.type === 'mesh_event') tf = field('Any of these', `<div class="row">${Object.entries(KINDS).map(([k, l]) => `<label style="flex:0 0 auto;min-width:0;font-size:12px;display:flex;gap:5px;align-items:center"><input type="checkbox" class="t-kind" value="${k}" ${(t.kinds || []).includes(k) ? 'checked' : ''}>${l}</label>`).join('')}</div>`, 'These come from MeshDash\'s event journal.');
+  if (t.type === 'telemetry') tf = `<div class="row"><div>${field('Metric', sel('t-metric', [['battery','battery %'],['voltage','voltage'],['temperature','temperature'],['humidity','humidity'],['channel_util','channel use %'],['air_util_tx','airtime %']], t.metric || 'battery'))}</div>
+      <div>${field('Goes', sel('t-op', [['<','below'],['<=','to or below'],['>','above'],['>=','to or above']], t.op || '<'))}</div>
+      <div>${field('Value', `<input class="inp" type="number" step="any" id="t-value" value="${t.value ?? 20}">`)}</div>
+      <div>${field('Reset margin', `<input class="inp" type="number" step="any" id="t-hyst" value="${t.hysteresis ?? ''}" placeholder="auto">`)}</div></div>
+      <div class="hint">Fires once when a node crosses the line, then waits until it recovers past the margin.</div>`;
+  if (t.type === 'zone') tf = `<div class="row"><div>${field('Zone name', `<input class="inp" id="t-label" value="${esc(t.label || 'home')}">`)}</div>
+      <div>${field('Latitude', `<input class="inp" type="number" step="any" id="t-lat" value="${t.lat ?? ''}">`)}</div>
+      <div>${field('Longitude', `<input class="inp" type="number" step="any" id="t-lon" value="${t.lon ?? ''}">`)}</div>
+      <div>${field('Radius (m)', `<input class="inp" type="number" id="t-radius" value="${t.radius_m ?? 300}">`)}</div>
+      <div>${field('When a node', sel('t-on', [['enter','enters'],['exit','leaves'],['both','enters or leaves']], t.on || 'enter'))}</div></div>`;
+  if (t.type === 'schedule') tf = `<div class="row"><div>${field('Cron', `<input class="inp" id="t-cron" value="${esc(t.cron || '')}" placeholder="0 9 * * *">`, 'minute hour day month weekday — e.g. 0 9 * * * is 09:00 daily')}</div>
+      <div>${field('…or every (minutes)', `<input class="inp" type="number" id="t-every" value="${t.every_minutes || ''}">`)}</div></div>`;
+  const acts = (cur.actions || []).map((a, i) => {
+    let b = `<span class="x" data-rm="${i}">✕</span><b style="font-size:12px;color:var(--txt2)">${ACT[a.type]}</b>`;
+    if (a.type === 'reply' || a.type === 'send_message') b += field('Text', `<textarea class="inp" data-a="${i}" data-k="text" maxlength="400">${esc(a.text || '')}</textarea>`, 'Use {from_name}, {text}, {snr}, {hops}, {value}, {time}, {event_title}… Max 200 bytes on air.');
+    if (a.type === 'reply') b += `<label style="font-size:11.5px;display:flex;gap:6px;margin-top:6px"><input type="checkbox" data-a="${i}" data-k="force_dm" ${a.force_dm ? 'checked' : ''}> Always reply privately</label>`;
+    if (a.type === 'send_message') b += `<div class="row">${field('To node (blank = channel)', `<input class="inp" data-a="${i}" data-k="to_node" value="${esc(a.to_node || '')}" placeholder="!a1b2c3d4 or {from_id}">`)}<div>${field('Channel', `<input class="inp" type="number" min="0" max="7" data-a="${i}" data-k="channel" value="${a.channel ?? 0}">`)}</div></div>`;
+    if (a.type === 'webhook') b += `<div class="row"><div style="flex:3">${field('URL', `<input class="inp" data-a="${i}" data-k="url" value="${esc(a.url || '')}">`)}</div><div>${field('Method', `<select class="inp" data-a="${i}" data-k="method"><option ${a.method !== 'GET' ? 'selected' : ''}>POST</option><option ${a.method === 'GET' ? 'selected' : ''}>GET</option></select>`)}</div></div>` + field('Body (JSON or text)', `<textarea class="inp" data-a="${i}" data-k="body">${esc(a.body || '')}</textarea>`);
+    if (a.type === 'notify') b += `<div class="row"><div>${field('Title', `<input class="inp" data-a="${i}" data-k="title" value="${esc(a.title || '{rule}')}">`)}</div><div style="flex:2">${field('Body', `<input class="inp" data-a="${i}" data-k="body" value="${esc(a.body || '{summary}')}">`)}</div></div>`;
+    if (a.type === 'log_event') b += `<div class="row"><div style="flex:3">${field('Text', `<input class="inp" data-a="${i}" data-k="text" value="${esc(a.text || '{summary}')}">`)}</div><div>${field('Level', `<select class="inp" data-a="${i}" data-k="severity">${['info','notice','warning','critical'].map(s => `<option ${a.severity === s ? 'selected' : ''}>${s}</option>`).join('')}</select>`)}</div></div>`;
+    return `<div class="act">${b}</div>`;
+  }).join('');
+  ed.innerHTML = `<div class="row"><div style="flex:3">${field('Name', `<input class="inp" id="r-name" value="${esc(cur.name)}">`)}</div>
+      <div>${field('Trigger', sel('r-trig', Object.entries(TRIG).map(([k, v]) => [k, v[1]]), t.type))}</div>
+      <div style="flex:0 0 auto">${field('On', `<label class="tog"><input type="checkbox" id="r-en" ${cur.enabled ? 'checked' : ''}><span class="tog-sl"></span></label>`)}</div></div>
+    ${tf}
+    <label class="f" style="margin-top:14px">Only when</label>
+    <div class="row"><div>${field('From', `<input class="inp" id="c-start" value="${esc(tw.start || '')}" placeholder="HH:MM">`)}</div><div>${field('Until', `<input class="inp" id="c-end" value="${esc(tw.end || '')}" placeholder="HH:MM">`)}</div>
+      <div>${field('Rule cooldown (s)', `<input class="inp" type="number" id="c-cool" value="${c.cooldown_s || ''}">`)}</div><div>${field('Per-node cooldown (s)', `<input class="inp" type="number" id="c-ncool" value="${c.per_node_cooldown_s || ''}">`)}</div>
+      <div>${field('Max hops', `<input class="inp" type="number" min="0" max="7" id="c-hops" value="${c.max_hops ?? ''}">`)}</div></div>
+    <label class="f" style="margin-top:14px">Then</label>${acts}
+    <div class="row" style="margin-top:8px"><select class="inp" id="add-act" style="max-width:220px"><option value="">+ add an action…</option>${Object.entries(ACT).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>`;
+}
+
+function collect() {
+  const v = id => (document.getElementById(id) || {}).value;
+  const r = {id: cur.id, name: v('r-name'), enabled: document.getElementById('r-en').checked, trigger: {type: v('r-trig')}, conditions: {}, actions: []};
+  const t = r.trigger;
+  if (t.type === 'message') Object.assign(t, {match: v('t-match'), pattern: v('t-pattern'), scope: v('t-scope'), channels: (v('t-channels') || '').split(',').map(x => x.trim()).filter(Boolean).map(Number)});
+  if (t.type === 'mesh_event') t.kinds = [...document.querySelectorAll('.t-kind:checked')].map(x => x.value);
+  if (t.type === 'telemetry') Object.assign(t, {metric: v('t-metric'), op: v('t-op'), value: Number(v('t-value')), hysteresis: v('t-hyst') === '' ? undefined : Number(v('t-hyst'))});
+  if (t.type === 'zone') Object.assign(t, {label: v('t-label'), lat: Number(v('t-lat')), lon: Number(v('t-lon')), radius_m: Number(v('t-radius')), on: v('t-on')});
+  if (t.type === 'schedule') { if (v('t-cron')) t.cron = v('t-cron'); else t.every_minutes = Number(v('t-every')); }
+  if (v('c-start') || v('c-end')) r.conditions.time_window = {start: v('c-start'), end: v('c-end')};
+  if (v('c-cool')) r.conditions.cooldown_s = Number(v('c-cool'));
+  if (v('c-ncool')) r.conditions.per_node_cooldown_s = Number(v('c-ncool'));
+  if (v('c-hops') !== '') r.conditions.max_hops = Number(v('c-hops'));
+  r.actions = cur.actions.map((a, i) => { const o = {type: a.type}; document.querySelectorAll(`[data-a="${i}"]`).forEach(el => { o[el.dataset.k] = el.type === 'checkbox' ? el.checked : (el.type === 'number' ? Number(el.value) : el.value); }); return o; });
+  return r;
+}
+
+async function loadRules() { rules = await api('/rules'); renderRules(); }
+async function loadRuns() {
+  const rows = await api('/runs?limit=80');
+  document.getElementById('runs-n').textContent = rows.length ? `${rows.length} recent` : '';
+  const cls = {fired: 'p-ok', simulated: 'p-acc', held: 'p-warn', failed: 'p-err'};
+  document.getElementById('runs').innerHTML = rows.map(r => `<div class="hit" style="border-left-color:var(--${r.outcome === 'fired' ? 'ok' : r.outcome === 'held' ? 'warn' : r.outcome === 'failed' ? 'err' : 'acc'})">
+    <div class="t">${when(r.ts)} · <b>${esc(r.rule_name)}</b> <span class="pill ${cls[r.outcome] || ''}">${esc(r.outcome)}</span></div>
+    <div class="s">${esc(r.summary)}</div>${(r.detail || []).map(s => `<div class="t">→ ${esc(s.where || s.type)}: ${esc((s.text || s.title || s.url || '').slice(0, 120))} <i>${esc(s.result || '')}</i></div>`).join('')}</div>`).join('')
+    || '<div class="hint">Nothing yet. Rules show up here as they fire (in practice mode they are simulated).</div>';
+}
+async function loadCfg() {
+  cfg = await api('/config');
+  document.getElementById('armed').checked = !!cfg.armed;
+  const m = document.getElementById('mode'); m.classList.toggle('armed', !!cfg.armed);
+  document.getElementById('mode-t').textContent = cfg.armed ? 'LIVE' : 'PRACTICE MODE';
+  document.getElementById('mode-s').textContent = cfg.armed ? 'Rules can transmit, within the safety limits below.' : 'Rules run and are logged. Nothing is sent.';
+  const n = cfg.now || {};
+  const air = await api('/airtime').catch(() => []);
+  const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  const col = v => v == null ? 'var(--bg)' : `rgba(0,200,245,${Math.min(.95, .12 + v / 40)})`;
+  document.getElementById('safety').innerHTML = `
+    <div class="hint" style="margin-top:0">Before anything is sent: never answer our own node or bot-tagged messages · at most
+      <input class="inp" type="number" id="lg" style="width:48px;display:inline-block;padding:2px 4px" value="${cfg.loop_guard.max_replies_per_node_10min}"> replies per node per 10 min ·
+      nodes that answer our automations like a bot are paused · at most <input class="inp" type="number" id="mx" style="width:56px;display:inline-block;padding:2px 4px" value="${cfg.max_tx_per_hour}"> sends an hour.</div>
+    <label class="f">Airtime guard</label>
+    <div class="hint" style="margin-top:0">Right now the channel is <b>${n.channel_util != null ? n.channel_util.toFixed(1) + ' %' : 'unknown'}</b> busy${n.baseline != null ? `; usually ≤ <b>${n.baseline.toFixed(1)} %</b> at this hour` : '; still learning this hour'}.
+      Hold back above <input class="inp" type="number" id="cap" style="width:52px;display:inline-block;padding:2px 4px" value="${cfg.airtime.hard_cap_pct}"> % or more than
+      <input class="inp" type="number" id="mg" style="width:46px;display:inline-block;padding:2px 4px" value="${cfg.airtime.margin_pct}"> points over normal.
+      ${n.duty_limit ? `Duty cycle: this radio used <b>${(n.air_util_tx || 0).toFixed(1)} %</b> of its legal ${n.duty_limit} %.` : ''}</div>
+    <label class="f">Usual channel use by hour (learned)</label>
+    <div class="heat"><span></span>${Array.from({length: 24}, (_, h) => `<span style="text-align:center">${h % 6 === 0 ? h : ''}</span>`).join('')}
+      ${days.map((d, di) => `<span>${d}</span>` + Array.from({length: 24}, (_, h) => { const x = air[di * 24 + h] || {}; return `<div title="${d} ${h}:00 — ${x.p90 != null ? 'p90 ' + x.p90.toFixed(1) + ' %' : 'no data yet'}" style="background:${col(x.p90)}"></div>`; }).join('')).join('')}</div>`;
+  const save = async (p) => { try { cfg = await api('/config', {method: 'PATCH', body: JSON.stringify(p)}); toast('Saved'); } catch (e) { toast(e.message); } };
+  document.getElementById('lg').onchange = e => save({loop_guard: {max_replies_per_node_10min: Number(e.target.value)}});
+  document.getElementById('mx').onchange = e => save({max_tx_per_hour: Number(e.target.value)});
+  document.getElementById('cap').onchange = e => save({airtime: {hard_cap_pct: Number(e.target.value)}});
+  document.getElementById('mg').onchange = e => save({airtime: {margin_pct: Number(e.target.value)}});
+}
+
+document.getElementById('armed').onchange = async e => {
+  if (e.target.checked && !confirm('Go live? Enabled rules will be able to transmit on the mesh (within the safety limits).')) { e.target.checked = false; return; }
+  await api('/config', {method: 'PATCH', body: JSON.stringify({armed: e.target.checked})}); loadCfg();
+};
+document.getElementById('rules').addEventListener('click', async e => {
+  const tg = e.target.dataset && e.target.dataset.tg;
+  if (tg) { await api(`/rules/${tg}/toggle`, {method: 'POST', body: JSON.stringify({enabled: e.target.checked})}); loadRules(); return; }
+  const row = e.target.closest('.rule'); if (!row) return;
+  cur = JSON.parse(JSON.stringify(rules.find(r => r.id === row.dataset.id))); renderRules(); renderEditor();
+});
+document.getElementById('new').onclick = () => { cur = null; renderRules(); renderEditor(); };
+document.getElementById('imp').onclick = async () => { try { const r = await api('/import/auto_reply', {method: 'POST', body: '{}'}); toast(`Imported ${r.imported} rule(s), switched off`); loadRules(); } catch (e) { toast(e.message); } };
+document.getElementById('editor').addEventListener('click', e => {
+  const tpl = e.target.closest('[data-tpl]');
+  if (tpl) { const t = templates.find(x => x.key === tpl.dataset.tpl); cur = t ? JSON.parse(JSON.stringify(t.rule)) : blank(); cur.enabled = false; renderEditor(); return; }
+  const rm = e.target.dataset.rm; if (rm !== undefined) { cur = Object.assign(collect(), {}); cur.actions.splice(Number(rm), 1); renderEditor(); }
+});
+document.getElementById('editor').addEventListener('change', e => {
+  if (e.target.id === 'r-trig') { const r = collect(); r.trigger = {type: e.target.value}; if (r.trigger.type !== 'message') r.actions = r.actions.filter(a => a.type !== 'reply'); cur = r; renderEditor(); }
+  if (e.target.id === 'add-act' && e.target.value) { cur = collect(); cur.actions.push({type: e.target.value}); renderEditor(); }
+});
+document.getElementById('ed-btns').addEventListener('click', async e => {
+  const id = e.target.id;
+  if (id === 'cancel') { cur = null; renderRules(); renderEditor(); }
+  if (id === 'del' && confirm('Delete this rule?')) { await api('/rules/' + cur.id, {method: 'DELETE'}); cur = null; loadRules(); renderEditor(); }
+  if (id === 'save') {
+    try { const r = collect(); const out = r.id ? await api('/rules/' + r.id, {method: 'PUT', body: JSON.stringify(r)}) : await api('/rules', {method: 'POST', body: JSON.stringify(r)});
+      cur = Object.assign(r, {id: out.id}); toast('Saved'); await loadRules(); renderEditor(); } catch (x) { toast(x.message); }
+  }
+});
+document.getElementById('t-run').onclick = async () => {
+  if (!cur) { toast('Pick or build a rule first'); return; }
+  const box = document.getElementById('test'); box.innerHTML = '<div class="hint">Replaying…</div>';
+  try {
+    const r = await api('/test', {method: 'POST', body: JSON.stringify({rule: collect(), hours: Number(document.getElementById('t-hours').value)})});
+    box.innerHTML = `<div style="font-size:13px;color:var(--txt2)">In the last ${r.hours} h this rule would have fired <b>${r.would_fire}</b> time(s)${r.would_send ? ` and sent <b>${r.would_send}</b> message(s)` : ''}. <span class="hint">(${r.events_checked} events checked)</span></div>` +
+      r.hits.slice(0, 40).map(h => `<div class="hit"><div class="t">${when(h.ts)}</div><div class="s">${esc(h.summary)}</div>${h.steps.map(s => `<div class="t">→ ${esc(s.where || s.type)}: ${esc((s.text || s.title || s.url || '').slice(0, 140))}</div>`).join('')}</div>`).join('');
+  } catch (e) { box.innerHTML = `<div class="hint" style="color:var(--err)">${esc(e.message)}</div>`; }
+};
+
+(async () => {
+  try { templates = await api('/templates'); } catch (e) {}
+  await Promise.all([loadRules(), loadCfg(), loadRuns()]); renderEditor();
+  setInterval(() => { loadRuns().catch(() => {}); }, 10000);
+})();
+})();
+</script>
+</body>
+</html>

@@ -661,9 +661,10 @@ class PluginManager:
                                 )
                         return plugin_state_check
 
-                    from core.access import plugin_route_guard, register_plugin_public_paths
+                    from core.access import plugin_route_guard, register_plugin_public_paths, register_plugin_geolocation
                     _rp = manifest.get("router_prefix", f"/api/plugins/{pid}")
                     register_plugin_public_paths(pid, _rp, manifest.get("public_paths") or [])
+                    register_plugin_geolocation(manifest.get("static_prefix", f"/static/plugins/{pid}"), manifest.get("geolocation_pages") or [])
                     app.include_router(
                         plugin_module.plugin_router,
                         prefix=_rp,

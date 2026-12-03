@@ -109,7 +109,12 @@ async def _security_headers(request, call_next):
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["X-Robots-Tag"] = "noindex, nofollow"
-    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    try:
+        from core.access import geolocation_allowed
+        _geo = "(self)" if geolocation_allowed(request.url.path) else "()"
+    except Exception:
+        _geo = "()"
+    response.headers["Permissions-Policy"] = f"camera=(), microphone=(), geolocation={_geo}"
     
     # Set CSRF cookie if missing — required for verify_csrf on POST/PUT/DELETE.
     # Check the RESPONSE headers too: if a route (login, _inject_csrf) already

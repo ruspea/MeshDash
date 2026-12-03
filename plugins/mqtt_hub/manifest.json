@@ -1,0 +1,20 @@
+{
+  "id": "mqtt_hub",
+  "name": "MQTT Hub",
+  "version": "1.0.0",
+  "author": "MeshDash",
+  "description": "Your own MQTT server inside MeshDash, so radios can uplink straight to your panel — plus bridges to other servers with topic renaming, filters (topic, channel, node, message type), hop-limit clamping and loop protection. Honours each node owner's 'OK to MQTT' choice. A live traffic view shows exactly what crossed each bridge and why anything was held back.",
+  "entry_point": "main.py",
+  "router_prefix": "/api/plugins/mqtt_hub",
+  "static_prefix": "/static/plugins/mqtt_hub",
+  "bridge": null,
+  "permissions": [],
+  "watchdog": true,
+  "nav_menu": [
+    {
+      "label": "MQTT Hub",
+      "icon": "fa-tower-broadcast",
+      "href": "/plugin/mqtt_hub/index.html"
+    }
+  ]
+}

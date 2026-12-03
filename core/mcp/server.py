@@ -412,7 +412,8 @@ async def _handle(msg: Dict[str, Any], ctx: Dict[str, Any]) -> Optional[Dict[str
             result = {"protocolVersion": ver,
                       "capabilities": {"tools": {"listChanged": False}, "prompts": {"listChanged": False},
                                        "resources": {"subscribe": False, "listChanged": False}, "logging": {}},
-                      "serverInfo": SERVER_INFO, "instructions": INSTRUCTIONS}
+                      "serverInfo": {**SERVER_INFO, "version": str(getattr(getattr(g, "app", None), "version", SERVER_INFO["version"]))},
+                      "instructions": INSTRUCTIONS}
         elif method == "ping":
             result = {}
         elif method == "tools/list":

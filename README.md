@@ -279,6 +279,10 @@ Five configurable access tiers (default: off):
 
 MeshDash implements a layered security model:
 
+- **Deny-by-default API**: every route needs a session or an API token except login, setup, the public map and plugin paths a plugin declares public
+- **Passkeys** (WebAuthn) and **single sign-on** (OpenID Connect, groups → roles)
+- **Guest passes** that expire and **per-user limits** on radios, plugins, channels and DMs
+
 - **JWT** tokens stored in HttpOnly, SameSite cookies — not accessible to JavaScript
 - **Bcrypt** password hashing with automatic salt generation
 - **CSRF** double-submit cookie protection on all state-changing requests
@@ -310,15 +314,22 @@ Data never leaves the local network unless you explicitly enable remote access o
 Full documentation: [meshdash.co.uk/docs/?page=api-core](https://meshdash.co.uk/docs/?page=api-core)
 
 ```bash
-# Example — get all nodes
-curl -H "X-Api-Key: YOUR_API_KEY" \
-  https://your-meshdash-host/api/nodes
+# Create a token in the dashboard: AI Connector → API tokens (read, act or admin)
+curl -H "X-Api-Key: mdk_your_token" https://your-meshdash-host/api/nodes
 
-# Example — broadcast a message
-curl -X POST -H "X-Api-Key: YOUR_API_KEY" \
-  -d '{"message": "Hello mesh"}' \
-  https://your-meshdash-host/api/broadcast
+# Tokens also work as a bearer header
+curl -H "Authorization: Bearer mdk_your_token" https://your-meshdash-host/api/stats
 ```
+
+The API does not answer anonymous callers (since R3.2). Read-only tokens can only `GET`; an `act` token can use operator actions; `admin` is needed for system routes. A token limited to the **public view** gets the same privacy-filtered data as the public map.
+
+## AI Connector
+
+Connect Claude, ChatGPT, Cursor, VS Code or any Model Context Protocol app at `https://your-meshdash-host/mcp`. Sign-in is OAuth (you approve it on a MeshDash consent page) or an API token. The AI can read nodes, history, messages, the event journal and a health report; anything that would transmit is only a **request** that you approve in the panel or from a push notification. Every question and action is in the audit log. Set it up under **AI Connector**. Claude and ChatGPT need your panel on a public https address (for example a Cloudflare Tunnel).
+
+## Privacy
+
+Everything a stranger can see — the public map (`/public`), friends links, Share Map widgets, the community map and public-view tokens — goes through one set of rules: per-node modes (exact, blurred, area, hidden), home zones, a time delay, blurring with per-node secret offsets that can't be averaged out, and heat-map mode. See **Privacy** in the dashboard for a side-by-side preview and a check-up.
 
 ## Plugin Ecosystem
 
@@ -329,13 +340,16 @@ curl -X POST -H "X-Api-Key: YOUR_API_KEY" \
 | **Apprise Notifications** | Send mesh events to 130+ services — Discord, Telegram, Slack, Email, and more |
 | **Auto-Reply** | Hierarchical auto-reply with slot/channel/DM filtering, smart reply routing, per-rule cooldowns |
 | **Auto-Responder** | Automatic DM replies with anti-spam cooldown |
+| **Automation Studio** | Every "when this happens, do that" rule in one place — replay rules over past traffic, practice mode, bot-loop and airtime guards |
 | **Channel Vault** | Server-side PSK vault for unlimited channel configurations beyond the radio's 8 slots |
 | **Cold Nodes** | Detects and badges stale nodes not heard within a configurable period |
+| **Coverage** | Direct-reception coverage map, phone walk test, and repeater-site suggestions from terrain and line of sight |
 | **Emoji Picker** | Adds emoji picker to all message input fields |
 | **Geo Fence** | Advanced geofencing — unlimited zones (circle, polygon, corridor, node-relative) with triggers |
 | **Google Translate** | Site-wide Google Translate widget integration |
 | **Hello Mesh** | Interactive API explorer & plugin development tutorial |
 | **ISS Tracker** | Real-time International Space Station position on the map with crew details |
+| **MQTT Hub** | MQTT server inside MeshDash plus bridges with renaming, filters, loop protection and "OK to MQTT" respect |
 | **Medi AI** | Medical advice via local offline models or external hosted LLMs |
 | **Mesh Analytics** | Comprehensive mesh analytics — node scoring, RF analysis, topology mapping |
 | **Mesh BB** | Fully-featured mesh-native bulletin board system |
@@ -354,6 +368,7 @@ curl -X POST -H "X-Api-Key: YOUR_API_KEY" \
 | **Proximity Pruner** | Automatically purge nodes beyond a configurable radius from the database |
 | **Push Notifications** | Real-time Web Push alerts via SSE bridge — DMs, channels, keyword triggers |
 | **Share Map** | Create public embeddable widgets — live maps, node stat cards, network stats |
+| **Solar Health** | Learns each solar node's charging from real sunshine and warns days before it goes flat |
 | **TCP Proxy** | Virtual Meshtastic TCP server — connect official mobile apps, Python CLI, or other clients |
 | **Theme Editor** | Live CSS variable theming — pick accent colours, backgrounds, and styles |
 | **Weather** | Fetch current weather from Open-Meteo and broadcast to the mesh |

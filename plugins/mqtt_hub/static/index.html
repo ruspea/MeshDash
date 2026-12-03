@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MQTT Hub</title>
+<link rel="stylesheet" href="/static/css/plugin.css">
+<link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--txt);font-family:var(--sans);font-size:12.5px}
+.wrap{max-width:1400px;margin:0 auto;padding:14px;display:flex;flex-direction:column;gap:14px}
+.hd{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.hd h1{font-size:15px;margin:0;font-family:var(--mono);letter-spacing:2px;color:var(--txt2)}
+.sub{font-size:11px;color:var(--txt3)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px}
+.card{background:var(--bg2);border:1px solid var(--bd2);border-radius:8px}
+.ch{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--bd)}
+.ct{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--txt2)}
+.cb{padding:12px 14px}
+.kv{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--bd);gap:10px}
+.kv:last-child{border-bottom:none}
+.kv span:first-child{color:var(--txt3);font-size:11px;text-transform:uppercase;letter-spacing:1px}
+.mono{font-family:var(--mono)}
+.code{font-family:var(--mono);font-size:11.5px;background:var(--bg);border:1px solid var(--bd2);border-radius:6px;padding:10px;white-space:pre-wrap;color:var(--txt);line-height:1.6}
+table{width:100%;border-collapse:collapse;font-size:11.5px}
+th{text-align:left;color:var(--txt3);font-size:10px;text-transform:uppercase;letter-spacing:1px;padding:6px 8px;border-bottom:1px solid var(--bd2)}
+td{padding:6px 8px;border-bottom:1px solid var(--bd);vertical-align:top}
+.pill{font-family:var(--mono);font-size:9px;padding:2px 7px;border-radius:10px;border:1px solid var(--bd2);color:var(--txt3);text-transform:uppercase;white-space:nowrap}
+.ok{color:var(--ok);border-color:rgba(0,232,122,.35)}.warn{color:var(--warn);border-color:rgba(255,168,38,.4)}.err{color:var(--err);border-color:rgba(255,48,80,.4)}
+label.f{display:block;font-size:10px;color:var(--txt3);text-transform:uppercase;letter-spacing:1px;font-weight:700;margin:10px 0 4px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1;min-width:120px}
+.inp{width:100%}
+.hint{font-size:10.5px;color:var(--txt3);margin-top:4px;line-height:1.45}
+.scroll{max-height:420px;overflow:auto}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--bg2);border:1px solid var(--acc);color:var(--txt);padding:9px 15px;border-radius:8px;font-size:12px;z-index:9999}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hd"><h1><i class="fas fa-tower-broadcast" style="color:var(--acc)"></i> MQTT HUB</h1>
+    <span class="sub">Your own MQTT server, and bridges to others — with privacy filters and a live log.</span></div>
+
+  <div class="grid">
+    <div class="card"><div class="ch"><span class="ct">Server</span><span class="pill" id="b-state">…</span>
+        <label class="tog" style="margin-left:auto"><input type="checkbox" id="b-en"><span class="tog-sl"></span></label></div>
+      <div class="cb" id="b-box"></div></div>
+    <div class="card"><div class="ch"><span class="ct">Set up your radio</span></div><div class="cb" id="howto"></div></div>
+  </div>
+
+  <div class="card"><div class="ch"><span class="ct">Bridges</span><span class="sub">Link this server to another (e.g. a regional server or a friend's MeshDash).</span>
+      <button class="btn btn-sm btn-acc" id="br-new" style="margin-left:auto">+ ADD BRIDGE</button></div>
+    <div class="cb" id="br-form" style="display:none;border-bottom:1px solid var(--bd)"></div>
+    <div class="cb" style="padding:0"><table><thead><tr><th>Bridge</th><th>Direction</th><th>Status</th><th>Up / down / held</th><th></th></tr></thead><tbody id="br-list"></tbody></table></div></div>
+
+  <div class="grid">
+    <div class="card"><div class="ch"><span class="ct">Connected now</span></div><div class="cb" style="padding:0" ><table><thead><tr><th>Client</th><th>From</th><th>Subscribed to</th><th>In / out</th></tr></thead><tbody id="clients"></tbody></table></div></div>
+    <div class="card"><div class="ch"><span class="ct">Channel keys</span><span class="sub">Only used to read each packet's "OK to MQTT" choice.</span></div>
+      <div class="cb"><div id="keys"></div><div class="row" style="margin-top:8px"><input class="inp" id="k-name" placeholder="Channel name (e.g. LongFast)"><input class="inp mono" id="k-psk" placeholder="base64 key"><button class="btn btn-acc" id="k-add" style="flex:0 0 auto">ADD</button></div>
+        <div class="kv" style="margin-top:8px"><span>Forward packets we can't decrypt</span><label class="tog"><input type="checkbox" id="undec"><span class="tog-sl"></span></label></div></div></div>
+  </div>
+
+  <div class="card"><div class="ch"><span class="ct">Live traffic</span><span class="sub">Every bridged message, and why anything was held back.</span>
+      <select class="inp" id="tr-f" style="width:160px;margin-left:auto"><option value="">everything</option><option value="held">held back only</option><option value="forwarded">forwarded only</option></select></div>
+    <div class="cb scroll" style="padding:0"><table><thead><tr><th>Time</th><th>Bridge</th><th>Way</th><th>Topic</th><th>From</th><th>Type</th><th>Result</th></tr></thead><tbody id="traffic"></tbody></table></div></div>
+</div>
+<script>
+(function(){
+const API = '/api/plugins/mqtt_hub';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast = m => { const d = document.createElement('div'); d.className = 'toast'; d.textContent = m; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); };
+const api = async (u, o = {}) => { o.headers = Object.assign({'Content-Type': 'application/json'}, o.headers || {}); o.credentials = 'include';
+  const r = await fetch(API + u, o); let j = null; try { j = await r.json(); } catch (e) {} if (!r.ok) throw new Error((j && j.detail) || ('HTTP ' + r.status)); return j; };
+const tm = t => new Date(t * 1000).toLocaleTimeString();
+let S = null, cred = null, showPw = false, editing = null;
+
+function renderBroker() {
+  const b = S.broker;
+  document.getElementById('b-en').checked = !!b.enabled;
+  const st = document.getElementById('b-state');
+  st.textContent = b.running ? 'RUNNING' : (b.error ? 'ERROR' : 'OFF'); st.className = 'pill ' + (b.running ? 'ok' : b.error ? 'err' : '');
+  document.getElementById('b-box').innerHTML = `
+    ${b.error ? `<div class="hint" style="color:var(--err);margin:0 0 8px">${esc(b.error)}</div>` : ''}
+    <div class="kv"><span>Address</span><span class="mono">${esc(b.address)}:${b.port}</span></div>
+    <div class="kv"><span>Port</span><input class="inp mono" id="b-port" type="number" value="${b.port}" style="width:100px"></div>
+    <div class="kv"><span>Listen on</span><select class="inp" id="b-bind" style="width:200px"><option value="0.0.0.0" ${b.bind !== '127.0.0.1' ? 'selected' : ''}>the network</option><option value="127.0.0.1" ${b.bind === '127.0.0.1' ? 'selected' : ''}>this machine only</option></select></div>
+    <div class="kv"><span>Username</span><input class="inp mono" id="b-user" value="${esc(b.username)}" style="width:160px"></div>
+    <div class="kv"><span>Password</span><span class="mono">${showPw && cred ? esc(cred.password) : '••••••••••'} <button class="btn btn-sm" id="b-show">${showPw ? 'HIDE' : 'SHOW'}</button> <button class="btn btn-sm" id="b-regen">NEW</button></span></div>
+    <div class="kv"><span>Clients</span><span>${b.clients.length} connected · ${b.stats.published || 0} messages since start</span></div>`;
+  document.getElementById('howto').innerHTML = `<div class="hint" style="margin-top:0">On your radio (Meshtastic app → Module config → MQTT):</div>
+    <div class="code">Enabled            on
+Server address     ${esc(b.address)}${String(b.port) !== '1883' ? ':' + b.port : ''}
+Username           ${esc(b.username)}
+Password           ${showPw && cred ? esc(cred.password) : '(press SHOW)'}
+Encryption enabled on
+JSON enabled       off
+Root topic         msh/EU_868   (your region)</div>
+    <div class="hint">Then turn on <b>uplink</b> (and downlink if you want messages from bridges to be sent on air) on the channel. To see this traffic in MeshDash itself, add an MQTT radio in Connection pointing at <span class="mono">127.0.0.1:${b.port}</span> with the same login.</div>`;
+  const save = async (p) => { try { S = await api('/broker', {method: 'PATCH', body: JSON.stringify(p)}); cred = null; if (showPw) cred = await api('/credentials'); renderAll(); toast('Saved'); } catch (e) { toast(e.message); } };
+  document.getElementById('b-port').onchange = e => save({port: Number(e.target.value)});
+  document.getElementById('b-bind').onchange = e => save({bind: e.target.value});
+  document.getElementById('b-user').onchange = e => save({username: e.target.value});
+  document.getElementById('b-show').onclick = async () => { showPw = !showPw; if (showPw) cred = await api('/credentials'); renderBroker(); };
+  document.getElementById('b-regen').onclick = () => { if (confirm('Make a new password? Radios using the old one will be disconnected.')) save({regenerate_password: true}); };
+  document.getElementById('undec').checked = !!S.forward_undecryptable;
+}
+function renderBridges() {
+  document.getElementById('br-list').innerHTML = S.bridges.map(b => `<tr><td><b>${esc(b.name)}</b><br><span class="sub mono">${esc(b.host)}:${b.port}${b.tls ? ' · TLS' : ''}</span></td>
+    <td>${esc(b.direction)}<br><span class="sub">${b.rewrite.length ? b.rewrite.map(r => esc(r.from) + ' → ' + esc(r.to)).join('<br>') : ''}</span></td>
+    <td>${b.enabled ? (b.status.connected ? '<span class="pill ok">connected</span>' : `<span class="pill warn">connecting</span><br><span class="sub">${esc(b.status.error)}</span>`) : '<span class="pill">off</span>'}</td>
+    <td class="mono">${b.status.stats.up} / ${b.status.stats.down} / ${b.status.stats.held}</td>
+    <td style="text-align:right;white-space:nowrap"><button class="btn btn-sm" data-ed="${b.id}">EDIT</button> <button class="btn btn-sm btn-err" data-rm="${b.id}">DELETE</button></td></tr>`).join('')
+    || '<tr><td colspan="5" class="sub" style="padding:12px">No bridges yet.</td></tr>';
+}
+function bridgeForm(b) {
+  b = b || {direction: 'both', up_topics: ['msh/#'], down_topics: ['msh/#'], rewrite: [], filters: {respect_ok_to_mqtt: true}, port: 1883, enabled: true};
+  const f = b.filters || {}, j = v => (v || []).join(', ');
+  const box = document.getElementById('br-form'); box.style.display = '';
+  box.innerHTML = `<div class="row"><div><label class="f">Name</label><input class="inp" id="f-name" value="${esc(b.name || '')}"></div>
+      <div style="flex:2"><label class="f">Server</label><input class="inp mono" id="f-host" value="${esc(b.host || '')}" placeholder="mqtt.example.org"></div>
+      <div><label class="f">Port</label><input class="inp mono" id="f-port" type="number" value="${b.port || 1883}"></div>
+      <div style="flex:0 0 auto"><label class="f">TLS</label><label class="tog"><input type="checkbox" id="f-tls" ${b.tls ? 'checked' : ''}><span class="tog-sl"></span></label></div></div>
+    <div class="row"><div><label class="f">Username</label><input class="inp" id="f-user" value="${esc(b.username || '')}"></div>
+      <div><label class="f">Password</label><input class="inp" id="f-pw" type="password" placeholder="${b.password_set ? '(unchanged)' : ''}"></div>
+      <div><label class="f">Direction</label><select class="inp" id="f-dir"><option value="both">both ways</option><option value="up">ours → theirs</option><option value="down">theirs → ours</option></select></div>
+      <div><label class="f">Max hop limit</label><input class="inp mono" id="f-hop" type="number" min="0" max="7" value="${b.max_hop_limit ?? ''}" placeholder="no change"></div></div>
+    <div class="row"><div><label class="f">Send these topics up</label><input class="inp mono" id="f-up" value="${esc(j(b.up_topics))}"></div>
+      <div><label class="f">Bring these topics down</label><input class="inp mono" id="f-down" value="${esc(j(b.down_topics))}"></div>
+      <div><label class="f">Rename (ours → theirs)</label><input class="inp mono" id="f-rw" value="${esc((b.rewrite || []).map(r => r.from + ' > ' + r.to).join(', '))}" placeholder="msh/EU_868 > msh/EU_868/club"></div></div>
+    <div class="row"><div><label class="f">Only channels</label><input class="inp" id="f-ch" value="${esc(j(f.channels))}" placeholder="all"></div>
+      <div><label class="f">Block nodes</label><input class="inp mono" id="f-nd" value="${esc(j(f.nodes_deny))}" placeholder="!a1b2c3d4"></div>
+      <div><label class="f">Block message types</label><input class="inp mono" id="f-pd" value="${esc(j(f.ports_deny))}" placeholder="POSITION_APP, NODEINFO_APP"></div>
+      <div><label class="f">Block topics</label><input class="inp mono" id="f-td" value="${esc(j(f.topics_deny))}" placeholder="msh/*/json/*"></div></div>
+    <div style="display:flex;gap:16px;align-items:center;margin-top:10px;flex-wrap:wrap">
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="f-ok" ${f.respect_ok_to_mqtt !== false ? 'checked' : ''}> Never forward packets whose owner said not OK to MQTT</label>
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="f-en" ${b.enabled !== false ? 'checked' : ''}> Bridge on</label>
+      <span style="margin-left:auto;display:flex;gap:6px"><button class="btn" id="f-cancel">CANCEL</button><button class="btn btn-acc" id="f-save">SAVE</button></span></div>`;
+  document.getElementById('f-dir').value = b.direction || 'both';
+  document.getElementById('f-cancel').onclick = () => { box.style.display = 'none'; editing = null; };
+  document.getElementById('f-save').onclick = async () => {
+    const v = id => document.getElementById(id).value.trim(), L = id => v(id).split(',').map(x => x.trim()).filter(Boolean);
+    const body = {name: v('f-name'), host: v('f-host'), port: Number(v('f-port')), tls: document.getElementById('f-tls').checked, username: v('f-user'),
+      password: v('f-pw'), direction: v('f-dir'), max_hop_limit: v('f-hop') === '' ? null : Number(v('f-hop')), up_topics: L('f-up'), down_topics: L('f-down'),
+      rewrite: L('f-rw').map(x => x.split('>').map(y => y.trim())).filter(p => p.length === 2 && p[0]).map(([from, to]) => ({from, to})),
+      filters: {channels: L('f-ch'), nodes_deny: L('f-nd'), ports_deny: L('f-pd'), topics_deny: L('f-td'), respect_ok_to_mqtt: document.getElementById('f-ok').checked},
+      enabled: document.getElementById('f-en').checked};
+    try { S = editing ? await api('/bridges/' + editing, {method: 'PUT', body: JSON.stringify(body)}) : await api('/bridges', {method: 'POST', body: JSON.stringify(body)});
+      box.style.display = 'none'; editing = null; renderAll(); toast('Saved'); } catch (e) { toast(e.message); }
+  };
+}
+function renderClients() {
+  document.getElementById('clients').innerHTML = S.broker.clients.map(c => `<tr><td class="mono">${esc(c.id)}<br><span class="sub">${esc(c.user || 'anonymous')}</span></td><td class="mono">${esc(c.peer || '')}</td>
+    <td class="mono" style="font-size:10.5px">${c.subs.map(esc).join('<br>') || '—'}</td><td class="mono">${c.in} / ${c.out}</td></tr>`).join('') || '<tr><td colspan="4" class="sub" style="padding:12px">Nobody connected.</td></tr>';
+  document.getElementById('keys').innerHTML = S.channel_keys.length ? S.channel_keys.map(k => `<span class="pill ok" style="margin-right:4px">${esc(k)}</span>`).join('') + ' <button class="btn btn-sm" id="k-clear">CLEAR</button>' : '<span class="sub">The public default key is always tried. Add keys for private channels you uplink.</span>';
+  const kc = document.getElementById('k-clear'); if (kc) kc.onclick = async () => { await api('/channel_keys', {method: 'PUT', body: JSON.stringify({keys: {}})}); load(); };
+}
+async function renderTraffic() {
+  const f = document.getElementById('tr-f').value;
+  const rows = (await api('/traffic?limit=300').catch(() => [])).filter(r => !f || r.action.startsWith(f));
+  document.getElementById('traffic').innerHTML = rows.map(r => `<tr><td class="mono">${tm(r.ts)}</td><td>${esc((S.bridges.find(b => b.id === r.bridge) || {}).name || r.bridge)}</td>
+    <td>${r.dir === 'up' ? '↑ up' : '↓ down'}</td><td class="mono" style="font-size:10.5px;word-break:break-all">${esc(r.topic)}</td><td class="mono">${esc(r.from || '')}</td><td class="mono" style="font-size:10px">${esc(r.port || '')}</td>
+    <td><span class="pill ${r.action === 'forwarded' ? 'ok' : r.action.startsWith('held') ? 'warn' : 'err'}">${esc(r.action.split(':')[0])}</span> <span class="sub">${esc(r.action.split(':').slice(1).join(':'))}</span></td></tr>`).join('')
+    || '<tr><td colspan="7" class="sub" style="padding:12px">No bridged traffic yet.</td></tr>';
+}
+function renderAll() { renderBroker(); renderBridges(); renderClients(); }
+async function load() { S = await api('/status'); renderAll(); renderTraffic(); }
+
+document.getElementById('b-en').onchange = async e => { try { S = await api('/broker', {method: 'PATCH', body: JSON.stringify({enabled: e.target.checked})}); renderAll(); } catch (x) { toast(x.message); } };
+document.getElementById('undec').onchange = async e => { S = await api('/broker', {method: 'PATCH', body: JSON.stringify({forward_undecryptable: e.target.checked})}); };
+document.getElementById('br-new').onclick = () => { editing = null; bridgeForm(null); };
+document.getElementById('br-list').addEventListener('click', async e => {
+  if (e.target.dataset.ed) { editing = e.target.dataset.ed; bridgeForm(S.bridges.find(b => b.id === editing)); }
+  if (e.target.dataset.rm && confirm('Delete this bridge?')) { S = await api('/bridges/' + e.target.dataset.rm, {method: 'DELETE'}); renderAll(); }
+});
+document.getElementById('k-add').onclick = async () => {
+  const n = document.getElementById('k-name').value.trim(), p = document.getElementById('k-psk').value.trim();
+  if (!n || !p) { toast('Channel name and key needed'); return; }
+  try { await api('/channel_keys', {method: 'PUT', body: JSON.stringify({keys: {[n]: p}, merge: true})});
+    document.getElementById('k-name').value = ''; document.getElementById('k-psk').value = ''; toast('Key saved'); load(); }
+  catch (x) { toast(x.message); }
+};
+document.getElementById('tr-f').onchange = renderTraffic;
+load(); setInterval(() => { load().catch(() => {}); }, 4000);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "id": "automations",
+  "name": "Automation Studio",
+  "version": "1.0.0",
+  "author": "MeshDash",
+  "description": "One place for every 'when this happens, do that' rule: messages and keywords, new or quiet nodes, low batteries, emergencies, telemetry thresholds, geofences and schedules. Test any rule against the last 24 hours before it goes live. Built-in safety: practice mode, bot-loop guard, an airtime guard that learns your mesh's busy hours, duty-cycle limits and an hourly cap. Requires MeshDash R3.2+ for mesh events and push alerts.",
+  "entry_point": "main.py",
+  "router_prefix": "/api/plugins/automations",
+  "static_prefix": "/static/plugins/automations",
+  "bridge": null,
+  "permissions": [],
+  "watchdog": true,
+  "nav_menu": [
+    {
+      "label": "Automation Studio",
+      "icon": "fa-wand-magic-sparkles",
+      "href": "/plugin/automations/index.html"
+    }
+  ]
+}

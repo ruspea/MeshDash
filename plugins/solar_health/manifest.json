@@ -1,0 +1,20 @@
+{
+  "id": "solar_health",
+  "name": "Solar Health",
+  "version": "1.0.0",
+  "author": "MeshDash",
+  "description": "Learns how each solar node charges from real sunshine data, then uses the weather forecast to warn you days before a node will go flat — and spots panels that are slowly getting dirty, shaded or failing. Keeps its own long-term battery history. Weather from Open-Meteo (free, no key).",
+  "entry_point": "main.py",
+  "router_prefix": "/api/plugins/solar_health",
+  "static_prefix": "/static/plugins/solar_health",
+  "bridge": null,
+  "permissions": [],
+  "watchdog": true,
+  "nav_menu": [
+    {
+      "label": "Solar Health",
+      "icon": "fa-solar-panel",
+      "href": "/plugin/solar_health/index.html"
+    }
+  ]
+}

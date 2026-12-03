@@ -1,3 +1,47 @@
+# MeshDash R3.2.0
+
+## Security (all panels should update)
+- **The API no longer answers strangers.** Before this release 25 read routes were open to anyone who could reach a panel — including `/api/channels`, which returned the **private channel keys**, plus message history, raw packets, the live event stream and tasks — and `POST /api/alert` let anyone make the radio **transmit**. A single deny-by-default gate (`core/access.py`) now covers every route; only the login/setup pages, static files, the public map and declared plugin public paths stay open.
+- **Channel keys no longer leave the panel** in the community heartbeat (`channels_json` used to include them).
+- **Share Map widgets work again.** Since R3.1.10 every plugin route required a login, so public widgets answered 401. Plugins now declare their public paths (`"public_paths"` in `manifest.json`); everything else stays behind login.
+- **Share Map: script injection fixed.** Widget auto-refresh inserted node names into the page unescaped; a node named with HTML could run script on your public widget pages.
+- **Remote-access (C2) actions** no longer fail the CSRF check (that cookie is minted by the panel for its own HTTP client and never reaches a browser).
+- Account page: the Suspend button called a route that did not exist.
+- **Heads-up for integrations:** scripts that read the API without logging in (e.g. Home Assistant polling `/api/nodes`) now need an API token — create one in *AI Connector → API tokens* and send it as `X-Api-Key: mdk_…`.
+
+## Privacy — one set of rules for everything a stranger can see
+- New **Privacy** page. The public map, friends links, Share Map widgets, the community map, public-mode panels and AI tokens limited to the public view all pass through the same engine (`core/privacy.py`).
+- Built from an **allow-list**: a field reaches the public only when it is chosen on purpose, so new fields can never leak by accident.
+- **Blurring that can't be worn down**: every node has its own secret grid offset, and hysteresis stops GPS wobble flipping a node between cells (the flip line is how fixed grids get narrowed down).
+- **Home zones** (nodes inside are hidden or shown as an area), a **time delay** for strangers, a mode per node (exact / blurred / area / hidden), and a node's own position-precision setting is never exceeded.
+- **Friends links**: a private link with one step more detail, with expiry and revoke.
+- **Heat map mode** with a minimum number of nodes per cell, a side-by-side "what strangers see" preview, and a privacy check-up.
+- **Public map** at `/public` when you publish it.
+
+## AI Connector (Model Context Protocol)
+- Claude (web, desktop and phone), ChatGPT, Cursor, VS Code and any MCP app can talk to your mesh at `/mcp`. Sign-in is OAuth 2.1 (dynamic registration, PKCE, refresh rotation) with a consent page where you choose full or public view, or use an API token.
+- Tools: mesh overview, nodes, node history, messages, event journal, health check, traceroutes — plus tools from plugins (`MCP_TOOLS`). Prompts: morning report, why is this node unreachable, what changed. Resources for overview, events and health.
+- **Nothing transmits without you.** Messages, traceroutes and position requests are requests: you approve or decline them in the panel or from a push notification. Per-action policy, an hourly cap, a dry-run mode, and an audit log of every question and action.
+- New **event journal**: new nodes, nodes back or gone quiet, low batteries, possible emergencies, radio connection changes, busy channel.
+- **API tokens** (`mdk_…`) with read / act / admin scopes and full or public view, usable on the REST API and `/mcp`.
+
+## Sign-in
+- **Passkeys** (Face ID, Touch ID, Windows Hello, security keys) — no new dependencies; clone detection via the signature counter.
+- **Single sign-on** with any OpenID Connect provider (Authentik, Keycloak, Authelia, Google, Microsoft, Okta…): groups map to roles on every sign-in, an allowed-groups list, and an SSO identity can never take over an existing local account. Passwords can be limited to admins as a break-glass.
+- **Guest passes**: one click makes a temporary account that stops working on its own.
+- **Per-user limits**: radios, plugins, channels and direct messages — enforced on the API, the live stream, message history and menus.
+
+## New plugins
+- **Automation Studio** — every "when this happens, do that" rule in one place (messages, mesh events, telemetry thresholds, geofences, schedules → reply, message, webhook, push, journal). Replay any rule over the last hours of real traffic before it goes live. Safety: practice mode by default, a bot-loop guard, an airtime guard that learns your channel's normal use for each hour of the week, EU duty-cycle checks and an hourly cap. Imports Auto-Reply rules.
+- **MQTT Hub** — an MQTT server inside MeshDash plus bridges with topic renaming, filters, hop-limit clamping, loop protection and a live log. Honours each node owner's "OK to MQTT" choice.
+- **Solar Health** — learns each solar node's charging from real sunshine (Open-Meteo), warns days before a node goes flat, and spots panels charging weaker than they used to. Keeps its own long-term history.
+- **Coverage** — who each radio hears directly and how well, a phone walk test, and repeater-site suggestions from terrain with line-of-sight and Fresnel checks.
+- **Share Map 1.1.0** — widgets follow the privacy rules and work publicly again.
+
+## For developers
+- Plugins can declare `public_paths`, `geolocation_pages` and `MCP_TOOLS`.
+- `tests/test_r32.py`: 18 tests for the privacy engine, tokens and permissions, passkeys, the automation engine, MQTT inspection, the solar model and line of sight.
+
 # MeshDash R3.1.14
 
 ## Bug Fixes

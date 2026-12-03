@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Solar Health</title>
+<link rel="stylesheet" href="/static/css/plugin.css">
+<link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--txt);font-family:var(--sans);font-size:12.5px}
+.wrap{max-width:1400px;margin:0 auto;padding:14px;display:flex;flex-direction:column;gap:14px}
+.hd{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.hd h1{font-size:15px;margin:0;font-family:var(--mono);letter-spacing:2px;color:var(--txt2)}
+.sub{font-size:11px;color:var(--txt3)}
+.grid{display:grid;grid-template-columns:minmax(320px,440px) 1fr;gap:14px}
+@media(max-width:1000px){.grid{grid-template-columns:1fr}}
+.card{background:var(--bg2);border:1px solid var(--bd2);border-radius:8px}
+.ch{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--bd)}
+.ct{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--txt2)}
+.cb{padding:12px 14px}
+.n{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--bd);cursor:pointer}
+.n:hover,.n.sel{background:var(--bg3)}
+.dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.st-critical{background:var(--err);box-shadow:0 0 8px var(--err)}.st-warning{background:var(--warn)}.st-watch{background:#e0d000}.st-ok{background:var(--ok)}.st-learning,.st-mains{background:var(--txt3)}
+.nm{font-weight:600;color:var(--txt2)}
+.mt{font-size:10.5px;color:var(--txt3);margin-top:2px}
+.v{margin-left:auto;text-align:right;font-family:var(--mono)}
+.big{font-size:22px;font-weight:800;font-family:var(--mono)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px}
+.tile{background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:10px}
+.tile span{display:block;font-size:10px;color:var(--txt3);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px}
+.note{padding:10px;border-radius:8px;border:1px solid rgba(255,168,38,.4);background:rgba(255,168,38,.06);color:var(--warn);margin-bottom:10px}
+svg text{fill:var(--txt3);font-size:10px;font-family:var(--mono)}
+.empty{padding:16px;color:var(--txt3)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hd"><h1><i class="fas fa-solar-panel" style="color:var(--warn)"></i> SOLAR HEALTH</h1>
+    <span class="sub" id="upd">Learning from your battery history and real sunshine…</span>
+    <button class="btn btn-sm" id="ref" style="margin-left:auto">REFRESH</button></div>
+  <div class="grid">
+    <div class="card"><div class="ch"><span class="ct">Battery nodes</span><span class="sub" id="cnt"></span></div><div id="list"><div class="empty">Loading…</div></div></div>
+    <div class="card"><div class="ch"><span class="ct" id="d-title">Pick a node</span></div><div class="cb" id="detail">
+      <div class="sub" style="line-height:1.6">Each solar node gets its own model: how much its voltage rises per unit of sunshine, and how fast it drains. The forecast then steps through the coming week's sunshine hour by hour.<br><br>
+      Nodes need about a day of telemetry to start, and a few days of sun and cloud for a confident model. Panel health needs about three weeks.</div></div></div>
+  </div>
+</div>
+<script>
+(function(){
+const API = '/api/plugins/solar_health';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const api = async u => { const r = await fetch(API + u, {credentials: 'include'}); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.detail || 'HTTP ' + r.status); return j; };
+const day = t => new Date(t * 1000).toLocaleString([], {weekday: 'short', hour: '2-digit', minute: '2-digit'});
+const left = h => h == null ? '' : h < 1 ? 'now' : h < 48 ? `in ~${Math.round(h)} h` : `in ~${(h / 24).toFixed(1)} days`;
+const LABEL = {critical: 'Flat within a day', warning: 'Flat within 3 days', watch: 'Flat within a week', ok: 'Healthy', learning: 'Learning', mains: 'Mains powered'};
+let nodes = [], sel = null;
+
+function row(n) {
+  const why = n.status === 'learning' ? `${n.hours_of_data} h of data so far` : n.status === 'mains' ? 'always at 100 % — skipped' :
+    (n.solar ? 'solar' : 'battery') + (n.hours_left != null ? ` · flat ${left(n.hours_left)}` : '') + (n.panel_note ? ' · panel weaker' : '');
+  return `<div class="n ${sel === n.id ? 'sel' : ''}" data-id="${esc(n.id)}"><span class="dot st-${n.status}"></span>
+    <div style="min-width:0"><div class="nm">${esc(n.name)}</div><div class="mt">${LABEL[n.status] || n.status} · ${esc(why)}</div></div>
+    <div class="v">${n.v_now != null ? n.v_now.toFixed(2) + ' V' : ''}<div class="mt">${esc(n.chemistry || '')}</div></div></div>`;
+}
+async function load(force) {
+  const r = await api('/summary' + (force ? '?refresh_now=true' : ''));
+  nodes = r.nodes;
+  document.getElementById('upd').textContent = (r.updated ? 'Updated ' + new Date(r.updated * 1000).toLocaleTimeString() : '') + (r.weather_error ? ' · ' + r.weather_error : '');
+  const bad = nodes.filter(n => ['critical', 'warning'].includes(n.status)).length;
+  document.getElementById('cnt').textContent = `${nodes.length} nodes${bad ? ' · ' + bad + ' need attention' : ''}`;
+  document.getElementById('list').innerHTML = nodes.map(row).join('') || '<div class="empty">No battery telemetry yet. Nodes appear here once they have sent about a day of battery reports.</div>';
+}
+function chart(d) {
+  const W = 900, H = 260, P = 34;
+  const pts = d.history.map(x => [x.t, x.v]), fc = d.forecast.map(x => [x.t, x.v]), sun = d.sun;
+  const all = pts.concat(fc);
+  if (!all.length) return '<div class="sub">Not enough history to draw yet.</div>';
+  const t0 = Math.min(...all.map(p => p[0]), ...(sun.length ? [sun[0].t] : [])), t1 = Math.max(...all.map(p => p[0]), ...(sun.length ? [sun[sun.length - 1].t] : []));
+  const vmin = Math.min(d.v_empty - 0.1, ...all.map(p => p[1])), vmax = Math.max(d.v_full + 0.05, ...all.map(p => p[1]));
+  const X = t => P + (t - t0) / (t1 - t0 || 1) * (W - P - 8), Y = v => H - 22 - (v - vmin) / (vmax - vmin || 1) * (H - 40);
+  const gmax = Math.max(800, ...sun.map(s => s.g));
+  const bars = sun.map(s => `<rect x="${X(s.t)}" y="${H - 22 - s.g / gmax * (H - 60)}" width="${Math.max(1, (W - P) / (sun.length || 1))}" height="${s.g / gmax * (H - 60)}" fill="rgba(255,168,38,${s.t * 1000 > Date.now() ? .18 : .32})"/>`).join('');
+  const line = (p, dash, col) => p.length ? `<polyline fill="none" stroke="${col}" stroke-width="2" ${dash ? 'stroke-dasharray="5 4"' : ''} points="${p.map(q => X(q[0]).toFixed(1) + ',' + Y(q[1]).toFixed(1)).join(' ')}"/>` : '';
+  const now = X(Date.now() / 1000);
+  const ticks = []; for (let t = Math.ceil(t0 / 86400) * 86400; t < t1; t += 86400 * 2) ticks.push(`<text x="${X(t)}" y="${H - 6}" text-anchor="middle">${new Date(t * 1000).toLocaleDateString([], {month: 'short', day: 'numeric'})}</text>`);
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">${bars}
+    <line x1="${P}" x2="${W - 8}" y1="${Y(d.v_empty)}" y2="${Y(d.v_empty)}" stroke="var(--err)" stroke-dasharray="3 3" opacity=".7"/><text x="${P + 4}" y="${Y(d.v_empty) - 4}">empty ${d.v_empty} V</text>
+    <line x1="${now}" x2="${now}" y1="10" y2="${H - 22}" stroke="var(--txt3)" opacity=".5"/><text x="${now + 4}" y="20">now</text>
+    ${line(pts, false, 'var(--acc)')}${line(fc, true, 'var(--ok)')}
+    <text x="4" y="${Y(vmax) + 10}">${vmax.toFixed(2)}</text><text x="4" y="${Y(vmin)}">${vmin.toFixed(2)}</text>${ticks.join('')}</svg>
+    <div class="sub" style="margin-top:4px"><span style="color:var(--acc)">━</span> voltage &nbsp; <span style="color:var(--ok)">┅</span> forecast &nbsp; <span style="color:var(--warn)">▮</span> sunshine (past solid, forecast faint)</div>`;
+}
+async function show(id) {
+  sel = id; document.querySelectorAll('.n').forEach(e => e.classList.toggle('sel', e.dataset.id === id));
+  const box = document.getElementById('detail'); box.innerHTML = '<div class="sub">Loading…</div>';
+  try {
+    const d = await api('/node/' + encodeURIComponent(id));
+    document.getElementById('d-title').textContent = d.name;
+    const flat = d.flat_at ? `${day(d.flat_at)} <span class="sub">(${left(d.hours_left)})</span>` : 'not in the next week';
+    box.innerHTML = `${d.panel_note ? `<div class="note"><i class="fas fa-triangle-exclamation"></i> ${esc(d.panel_note)}</div>` : ''}
+      <div class="tiles"><div class="tile"><span>Now</span><div class="big">${d.v_now != null ? d.v_now.toFixed(2) + ' V' : '—'}</div></div>
+      <div class="tile"><span>Goes flat</span><div style="font-size:14px;font-weight:700">${flat}</div></div>
+      <div class="tile"><span>Type</span><div>${d.solar ? '☀️ Solar' : 'Battery only'} · ${esc(d.chemistry || '')}</div></div>
+      <div class="tile"><span>Without sun</span><div>${d.autonomy_days_no_sun != null ? d.autonomy_days_no_sun + ' days' : (d.drain_v_per_h != null ? (d.drain_v_per_h * 24).toFixed(3) + ' V/day' : '—')}</div></div>
+      ${d.panel_ratio ? `<div class="tile"><span>Panel vs best weeks</span><div>${Math.round(d.panel_ratio * 100)} %</div></div>` : ''}</div>
+      ${d.has_weather ? '' : '<div class="sub" style="margin-bottom:8px">No position for this node, so no sunshine data — set a fallback location or give the node a position.</div>'}
+      ${chart(d)}`;
+  } catch (e) { box.innerHTML = `<div class="sub">${esc(e.message)}</div>`; }
+}
+document.getElementById('list').addEventListener('click', e => { const r = e.target.closest('.n'); if (r) show(r.dataset.id); });
+document.getElementById('ref').onclick = async () => { document.getElementById('upd').textContent = 'Refreshing…'; await load(true); if (sel) show(sel); };
+load(false).catch(e => document.getElementById('list').innerHTML = `<div class="empty">${esc(e.message)}</div>`);
+setInterval(() => load(false).catch(() => {}), 120000);
+})();
+</script>
+</body>
+</html>

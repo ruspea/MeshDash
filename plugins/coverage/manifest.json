@@ -1,0 +1,21 @@
+{
+  "id": "coverage",
+  "name": "Coverage",
+  "version": "1.0.0",
+  "author": "MeshDash",
+  "description": "See where your radio hears nodes directly and how well, turn any phone into a walk-test survey tool, and get suggestions for where a new repeater would fill the gaps — using real terrain heights and line-of-sight checks.",
+  "entry_point": "main.py",
+  "router_prefix": "/api/plugins/coverage",
+  "static_prefix": "/static/plugins/coverage",
+  "bridge": null,
+  "permissions": [],
+  "watchdog": true,
+  "geolocation_pages": ["/walk.html"],
+  "nav_menu": [
+    {
+      "label": "Coverage",
+      "icon": "fa-map-location-dot",
+      "href": "/plugin/coverage/index.html"
+    }
+  ]
+}
