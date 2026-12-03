@@ -10,7 +10,8 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
 <style>
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--txt);font-family:var(--sans);font-size:12.5px;height:100%}
+html,body{margin:0;background:var(--bg);color:var(--txt);font-family:var(--sans);font-size:12.5px;height:100%;overflow:hidden}
+@media(max-width:900px){html,body{overflow-y:auto!important;height:auto}}
 .wrap{display:grid;grid-template-columns:360px 1fr;height:100vh}
 @media(max-width:900px){.wrap{grid-template-columns:1fr;grid-template-rows:auto 60vh;height:auto}}
 .side{overflow:auto;border-right:1px solid var(--bd2);background:var(--bg1)}

@@ -47,6 +47,7 @@ _ctx: Dict[str, Any] = {}
 
 DEFAULT_CONFIG = {
     "alerts": True,              # journal + push when a node is forecast to go flat
+    "alert_scope": "watched",    # watched = solar nodes, routers/repeaters and favourites heard by your own radios; all; off
     "alert_hours": 72,
     "keep_days": 180,
     "fallback_location": None,   # {"lat":..,"lon":..} for nodes without a position
@@ -294,12 +295,22 @@ def analyse(series: List[Tuple[int, float, Optional[float]]], sun: Dict[int, flo
 
 # ── putting it together ───────────────────────────────────────────────────
 
+_rf_heard: set = set()
+
+
 def _nodes() -> Dict[str, Dict[str, Any]]:
     best: Dict[str, Dict[str, Any]] = {}
+    rf: set = set()
     for sid, slot in (_ctx.get("node_registry") or {}).items():
+        cm = getattr(slot, "connection_manager", None)
+        is_mqtt = str(getattr(cm, "config", {}).get("MESHTASTIC_CONNECTION_TYPE", "")).upper() == "MQTT"
         for nid, n in list((getattr(getattr(slot, "meshtastic_data", None), "nodes", {}) or {}).items()):
             if isinstance(n, dict):
                 best.setdefault(nid, n)
+                if not is_mqtt:
+                    rf.add(nid)
+    _rf_heard.clear()
+    _rf_heard.update(rf)
     return best
 
 
@@ -328,6 +339,7 @@ def refresh() -> List[Dict[str, Any]]:
             ll = _latlon(nodes.get(nid) or {}) or ((fb["lat"], fb["lon"]) if isinstance(fb, dict) and "lat" in fb else None)
             if ll:
                 cells[nid] = _cell(*ll)
+        alerts_new: List[str] = []
         err = ""
         for cell in sorted(set(cells.values()))[:25]:
             fetched = _db().execute("SELECT MAX(fetched) FROM weather WHERE cell = ?", (cell,)).fetchone()[0]
@@ -350,18 +362,41 @@ def refresh() -> List[Dict[str, Any]]:
             res.update({"id": nid, "name": n.get("long_name") or u.get("longName") or n.get("short_name") or nid,
                         "short": n.get("short_name") or u.get("shortName") or "", "has_weather": bool(sun),
                         "role": n.get("role") or u.get("role")})
+            res["watched"] = _watched(res, n)
             out.append(res)
-            _maybe_alert(res, cfg)
+            _maybe_alert(res, cfg, alerts_new)
         rank = {"critical": 0, "warning": 1, "watch": 2, "ok": 3, "learning": 4, "mains": 5}
         out.sort(key=lambda r: (rank.get(r.get("status"), 9), r.get("hours_left") or 1e9))
         _state["summary"], _state["updated"] = out, time.time()
+        if alerts_new:
+            try:
+                from core.notify import notify
+                body = alerts_new[0] if len(alerts_new) == 1 else f"{len(alerts_new)} nodes may go flat soon: " + "; ".join(alerts_new[:4])
+                notify("Battery forecast", body[:300], url="/plugin/solar_health/index.html", tag="solar-forecast", event="md_notice")
+            except Exception:
+                pass
         return out
     finally:
         _state["busy"] = False
 
 
-def _maybe_alert(res: Dict[str, Any], cfg: Dict[str, Any]) -> None:
-    if not cfg.get("alerts") or res.get("status") not in ("critical", "warning"):
+_INFRA = ("ROUTER", "ROUTER_LATE", "REPEATER", "ROUTER_CLIENT", "CLIENT_BASE")
+
+
+def _watched(res: Dict[str, Any], n: Dict[str, Any]) -> bool:
+    """Nodes worth an alert: heard by our own radios, and solar / infrastructure / favourite.
+    A handheld draining between charges is normal and never alerts."""
+    if res["id"] not in _rf_heard:
+        return False
+    role = str(n.get("role") or (n.get("user") or {}).get("role") or "").upper()
+    return bool(res.get("solar") or role in _INFRA or n.get("isFavorite"))
+
+
+def _maybe_alert(res: Dict[str, Any], cfg: Dict[str, Any], alerts_new: List[str]) -> None:
+    scope = cfg.get("alert_scope", "watched")
+    if not cfg.get("alerts") or scope == "off" or res.get("status") not in ("critical", "warning"):
+        return
+    if scope == "watched" and not res.get("watched"):
         return
     left = res.get("hours_left")
     if left is None or left > float(cfg.get("alert_hours", 72)):
@@ -371,11 +406,10 @@ def _maybe_alert(res: Dict[str, Any], cfg: Dict[str, Any]) -> None:
     try:
         from core import events as core_events
         ev = core_events.record("solar_flat_risk", title, res["id"], None,
-                                "critical" if res["status"] == "critical" else "warning",
+                                "critical" if res["status"] == "critical" and res.get("solar") else "warning",
                                 {"hours_left": left, "v_now": res.get("v_now")}, dedupe_s=24 * 3600)
         if ev:
-            from core.notify import notify
-            notify("Battery forecast", title, url="/plugin/solar_health/index.html", tag="solar-" + res["id"])
+            alerts_new.append(title)
     except Exception:
         pass
 
@@ -431,6 +465,8 @@ async def patch_config(body: Dict[str, Any] = Body(...)):
     cfg = _cfg()
     if "alerts" in body:
         cfg["alerts"] = bool(body["alerts"])
+    if body.get("alert_scope") in ("watched", "all", "off"):
+        cfg["alert_scope"] = body["alert_scope"]
     if "alert_hours" in body:
         cfg["alert_hours"] = max(6, min(168, int(body["alert_hours"])))
     if "fallback_location" in body:

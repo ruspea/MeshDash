@@ -95,7 +95,8 @@ def record(kind: str, title: str, node_id: Optional[str] = None, slot_id: Option
             logger.debug("event listener failed: %s", e)
     try:
         loop = getattr(g, "main_event_loop", None)
-        if loop and severity in ("warning", "critical"):
+        # Pop-ups only for what needs a person right now; everything else is in the journal.
+        if loop and (severity == "critical" or kind == "radio_down"):
             from core.broadcast import broadcast_data
             asyncio.run_coroutine_threadsafe(broadcast_data({"event": "mesh_event", "data": ev}), loop)
     except Exception:
@@ -160,6 +161,10 @@ def on_packet(packet: Dict[str, Any], interface=None) -> None:
         if nid == local:
             return
         slot = _slot_for_interface(interface)
+        reg = getattr(g, "NODE_REGISTRY", {}) or {}
+        cm = getattr(reg.get(slot), "connection_manager", None)
+        if str(getattr(cm, "config", {}).get("MESHTASTIC_CONNECTION_TYPE", "")).upper() == "MQTT":
+            return  # internet feed of other meshes: not our events
         now = time.time()
         prev = _last_heard.get(nid)
         _last_heard[nid] = now
@@ -230,6 +235,9 @@ def _scan_once() -> None:
                 record("radio_up", f"Radio '{label}' connected", None, sid, "info", {"state": state})
         _conn_state[sid] = cur
 
+        cm = getattr(slot, "connection_manager", None)
+        if str(getattr(cm, "config", {}).get("MESHTASTIC_CONNECTION_TYPE", "")).upper() == "MQTT":
+            continue  # an internet feed of other people's meshes — not ours to watch
         nodes = getattr(md, "nodes", {}) or {}
         local = getattr(md, "local_node_id", None)
         for nid, n in list(nodes.items()):

@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous">
 <style>
 *{box-sizing:border-box}
+html,body{height:auto!important;min-height:100%;overflow-y:auto!important;overflow-x:hidden}
 html,body{margin:0;background:var(--bg);color:var(--txt);font-family:var(--sans);font-size:12.5px}
 .wrap{max-width:1400px;margin:0 auto;padding:14px;display:flex;flex-direction:column;gap:14px}
 .hd{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -65,7 +66,7 @@ textarea.inp{min-height:54px;resize:vertical;font-family:var(--mono)}
     <div style="display:flex;flex-direction:column;gap:14px">
       <div class="card"><div class="ch"><span class="ct">Rules</span><button class="btn btn-sm btn-acc" id="new" style="margin-left:auto">+ NEW</button>
           <button class="btn btn-sm" id="imp" title="Bring in your Auto-Reply rules">IMPORT</button></div>
-        <div id="rules"><div class="empty">Loading…</div></div></div>
+        <div id="rules" style="max-height:calc(100vh - 360px);min-height:120px;overflow-y:auto"><div class="empty">Loading…</div></div></div>
       <div class="card"><div class="ch"><span class="ct">Safety</span></div><div class="cb" id="safety"></div></div>
     </div>
 
