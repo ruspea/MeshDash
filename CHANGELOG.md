@@ -7,6 +7,9 @@
 - **Share Map: script injection fixed.** Widget auto-refresh inserted node names into the page unescaped; a node named with HTML could run script on your public widget pages.
 - **Remote-access (C2) actions** no longer fail the CSRF check (that cookie is minted by the panel for its own HTTP client and never reaches a browser).
 - Account page: the Suspend button called a route that did not exist.
+- **Container health checks keep working:** anonymous `GET /api/status` now returns only `api_status`, `connection_state` and `is_system_ready`, and a new public `GET /api/health` is what the Dockerfiles use.
+- **Web Telemetry 1.0.4:** its watchdog heartbeat crashed on start, so the plugin was flagged hung two minutes after every boot.
+- **Fixed crashes that were hiding in the code base:** offline map download/upload/files routes, account TOTP setup, MQTT/MeshCore local-node announcement, message ACK status updates, background sync after reconnect, plugin logs and the C2 status page all referenced names that were never imported.
 - **Heads-up for integrations:** scripts that read the API without logging in (e.g. Home Assistant polling `/api/nodes`) now need an API token — create one in *AI Connector → API tokens* and send it as `X-Api-Key: mdk_…`.
 
 ## Privacy — one set of rules for everything a stranger can see

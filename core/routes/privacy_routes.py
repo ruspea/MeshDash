@@ -173,6 +173,13 @@ async def checkup(user: User = Depends(require_full_admin)):
 
 # ── Public ────────────────────────────────────────────────────────────────
 
+@router.get("/api/health", include_in_schema=False)
+async def health():
+    """Liveness for container health checks. No login, no mesh data."""
+    md = getattr(g, "meshtastic_data", None)
+    return {"ok": True, "connection_state": getattr(md, "_connection_state", None)}
+
+
 def _public_page(key: Optional[str], tier: str) -> HTMLResponse:
     path = os.path.join(g.STATIC_DIR, "public_map.html")
     try:

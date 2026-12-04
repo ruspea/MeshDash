@@ -64,6 +64,7 @@ _PUBLIC_EXACT = {
     "/api/system/version-status",
     "/api/system/config/initial-setup",
     "/api/auth/methods",
+    "/api/health",
 }
 _PUBLIC_PREFIXES = (
     "/static/",              # HTML/JS/CSS only — every data call is gated
@@ -481,6 +482,11 @@ async def access_gate(request: Request, call_next):
     user = await resolve_request_user(request)
 
     if user is None:
+        if path == "/api/status" and method in ("GET", "HEAD"):
+            # Health checks (every Docker image ships one that polls this
+            # without logging in) get liveness only — no node, channel or
+            # position data.
+            return await _health_only(request, call_next)
         if getattr(g, "PUBLIC_MODE", False):
             if not path.startswith(("/api/", "/sse")) and method in ("GET", "HEAD"):
                 return await call_next(request)  # demo pages; their data calls are gated below
@@ -518,6 +524,20 @@ async def access_gate(request: Request, call_next):
             return _deny(request, 403, f"No access to plugin '{m.group(1)}'")
 
     return await call_next(request)
+
+
+async def _health_only(request: Request, call_next) -> Response:
+    resp = await call_next(request)
+    body = b""
+    async for chunk in resp.body_iterator:
+        body += chunk if isinstance(chunk, (bytes, bytearray)) else str(chunk).encode()
+    try:
+        d = json.loads(body or b"{}")
+    except Exception:
+        d = {}
+    d = d if isinstance(d, dict) else {}
+    return JSONResponse({k: d.get(k) for k in ("api_status", "connection_state", "is_system_ready")},
+                        status_code=resp.status_code if resp.status_code < 500 else 503)
 
 
 async def _project_public(request: Request, call_next, path: str) -> Response:

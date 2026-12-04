@@ -14,7 +14,7 @@ services:
       - PUBLIC_MODE=false
     privileged: false
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8181/api/status')"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8181/api/health')"]
       interval: 30s
       timeout: 5s
       retries: 3
