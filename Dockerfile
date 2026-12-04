@@ -70,5 +70,5 @@ CMD ["--host", "0.0.0.0", "--port", "8181"]
 # Labels
 LABEL org.opencontainers.image.title="Mesh Dash"
 LABEL org.opencontainers.image.description="Meshtastic Mesh Network Dashboard"
-LABEL org.opencontainers.image.version="R3.1.16"
+LABEL org.opencontainers.image.version="R3.2.0"
 LABEL org.opencontainers.image.source="https://github.com/ruspea/MeshDash"
